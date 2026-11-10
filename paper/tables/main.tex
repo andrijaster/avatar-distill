@@ -1,0 +1,37 @@
+\begin{table*}[t]\centering\small\setlength{\tabcolsep}{3.2pt}
+\caption{Recipe stages on the four new characters, all validation clips, free-running from audio. Sharp$_{f/m}$:
+detail of the head / mouth box relative to the teacher (1 = teacher). FID on whole frames, FD$_\text{DINO}$ on the
+head box. Sync: SyncNet confidence (teacher value in the group title). Lip-r: correlation of mouth opening with
+the teacher. Dyn: mouth motion relative to the teacher. ID: DINOv3 cosine similarity to the teacher. Keep: detail
+in the last third of a clip relative to the first. Best of the student rows in bold.}\label{tab:main}
+\resizebox{\textwidth}{!}{\begin{tabular}{lcccccccccccc}\toprule
+Model & Sharp$_f$\up & Sharp$_m$\up & FID\down & FD$_\text{DINO}$\down & LPIPS\down & PSNR\up & SSIM\up & Sync\up & Lip-r\up & Dyn & ID\up & Keep\\\midrule
+\multicolumn{13}{l}{\emph{Man (teacher Sync 0.747)}}\\
+AE (teacher through AE) & 0.66 & 0.61 & 1.9 & 0.16 & 0.017 & 43.5 & 0.983 & 0.603 & 0.92 & 0.63 & 0.995 & 0.99\\
+S1: stabilised L1 & 0.44 & 0.40 & 32.2 & 3.26 & 0.116 & \textbf{26.7} & \textbf{0.910} & 0.593 & 0.75 & 0.51 & 0.972 & 0.98\\
++ mouth expert & 0.47 & 0.61 & 30.3 & 2.49 & 0.113 & 26.6 & 0.909 & \textbf{0.715} & 0.75 & 0.69 & 0.976 & 0.98\\
++ ref.\ decoder, DINOv3 D (full) & \textbf{0.76} & \textbf{0.75} & \textbf{7.4} & \textbf{0.43} & \textbf{0.075} & 26.5 & 0.898 & 0.714 & \textbf{0.77} & 0.75 & \textbf{0.984} & 1.00\\
+\midrule
+\multicolumn{13}{l}{\emph{Woman (teacher Sync 0.763)}}\\
+AE (teacher through AE) & 0.55 & 0.63 & 2.4 & 0.17 & 0.025 & 41.2 & 0.977 & 0.630 & 0.95 & 0.70 & 0.997 & 0.99\\
+S1: stabilised L1 & 0.37 & 0.47 & 26.7 & 2.26 & 0.109 & \textbf{27.7} & \textbf{0.895} & 0.611 & 0.77 & 0.55 & 0.982 & 0.95\\
++ mouth expert & 0.39 & 0.71 & 24.9 & 1.91 & 0.107 & 27.6 & 0.894 & \textbf{0.750} & 0.78 & 0.77 & 0.983 & 0.95\\
++ ref.\ decoder, DINOv3 D (full) & \textbf{0.64} & \textbf{0.73} & \textbf{10.1} & \textbf{0.30} & \textbf{0.070} & 27.6 & 0.885 & 0.749 & \textbf{0.79} & 0.78 & \textbf{0.992} & 0.96\\
+\midrule
+\multicolumn{13}{l}{\emph{CGI (teacher Sync 0.702)}}\\
+AE (teacher through AE) & 0.62 & 0.59 & 2.4 & 0.13 & 0.019 & 40.1 & 0.975 & 0.570 & 0.86 & 0.61 & 0.997 & 0.96\\
+S1: stabilised L1 & 0.44 & 0.26 & 26.8 & 3.21 & 0.145 & \textbf{25.5} & \textbf{0.865} & 0.503 & 0.63 & 0.49 & 0.974 & 0.90\\
++ mouth expert & 0.47 & 0.62 & 24.4 & 2.78 & 0.141 & 25.3 & 0.864 & 0.682 & 0.65 & 0.72 & 0.976 & 0.91\\
++ ref.\ decoder, DINOv3 D (full) & \textbf{0.66} & \textbf{0.70} & \textbf{9.1} & \textbf{0.47} & \textbf{0.093} & 25.3 & 0.853 & \textbf{0.708} & \textbf{0.69} & 0.76 & \textbf{0.988} & 0.91\\
+\midrule
+\multicolumn{13}{l}{\emph{Anime (teacher Sync 0.451)}}\\
+AE (teacher through AE) & 0.44 & 0.52 & 2.4 & 0.10 & 0.027 & 32.4 & 0.974 & 0.403 & 0.91 & 0.74 & 0.999 & 0.97\\
+S1: stabilised L1 & 0.39 & 0.39 & 11.7 & 0.96 & 0.092 & \textbf{22.7} & \textbf{0.821} & 0.390 & 0.32 & 0.65 & 0.995 & 0.99\\
++ mouth expert & 0.39 & 0.47 & 8.7 & 0.82 & 0.091 & \textbf{22.7} & \textbf{0.821} & \textbf{0.589} & 0.32 & 0.93 & 0.995 & 0.99\\
++ ref.\ decoder, DINOv3 D (full) & \textbf{0.47} & \textbf{0.49} & \textbf{5.6} & \textbf{0.20} & \textbf{0.085} & \textbf{22.7} & 0.820 & 0.550 & \textbf{0.38} & 1.01 & \textbf{0.998} & 0.98\\
+\midrule
+\multicolumn{13}{l}{\emph{Mean over the four characters}}\\
+S1 & 0.41 & 0.38 & 24.4 & 2.42 & 0.115 & \textbf{25.7} & \textbf{0.873} & 0.524 & 0.62 & 0.55 & 0.981 & 0.96\\
++ mouth expert & 0.43 & 0.60 & 22.1 & 2.00 & 0.113 & 25.6 & 0.872 & \textbf{0.684} & 0.63 & 0.78 & 0.983 & 0.96\\
+full recipe & \textbf{0.63} & \textbf{0.67} & \textbf{8.1} & \textbf{0.35} & \textbf{0.081} & 25.5 & 0.864 & 0.680 & \textbf{0.66} & 0.83 & \textbf{0.990} & 0.96\\
+\bottomrule\end{tabular}}\end{table*}

@@ -1,0 +1,17 @@
+\begin{table*}[t]\centering\small\setlength{\tabcolsep}{3.2pt}
+\caption{Studio presenters (earlier recipe: raw frames, decoder fine-tuned with L1/LPIPS only), same protocol and
+columns as \cref{tab:main}.}\label{tab:mr}
+\resizebox{\textwidth}{!}{\begin{tabular}{lcccccccccccc}\toprule
+Model & Sharp$_f$\up & Sharp$_m$\up & FID\down & FD$_\text{DINO}$\down & LPIPS\down & PSNR\up & SSIM\up & Sync\up & Lip-r\up & Dyn & ID\up & Keep\\\midrule
+\multicolumn{13}{l}{\emph{Presenter M (teacher Sync 0.706)}}\\
+AE & 0.98 & 0.95 & 0.8 & 0.08 & 0.002 & 43.2 & 0.990 & 0.626 & 0.88 & 0.74 & 0.998 & 0.95\\
+L1 & 0.77 & 0.50 & 11.0 & 0.97 & 0.024 & 27.8 & 0.949 & 0.674 & 0.40 & 0.55 & 0.992 & 0.89\\
++ mouth expert & \textbf{0.81} & \textbf{0.84} & 9.5 & 0.79 & 0.024 & 27.7 & 0.948 & 0.759 & 0.40 & 0.70 & \textbf{0.992} & 0.89\\
++ decoder on hybrid latents & 0.65 & 0.60 & \textbf{7.8} & \textbf{0.78} & \textbf{0.023} & \textbf{27.9} & \textbf{0.950} & \textbf{0.782} & \textbf{0.44} & 0.68 & \textbf{0.993} & 0.90\\
+\midrule
+\multicolumn{13}{l}{\emph{Presenter F (teacher Sync 0.705)}}\\
+AE & 0.96 & 0.91 & 0.6 & 0.05 & 0.003 & 41.3 & 0.987 & 0.608 & 0.88 & 0.69 & 0.998 & 0.96\\
+L1 & 0.80 & 0.48 & 10.4 & 0.87 & 0.035 & 26.0 & \textbf{0.923} & 0.653 & 0.37 & 0.51 & 0.992 & 0.99\\
++ mouth expert & \textbf{0.81} & \textbf{0.75} & 9.4 & 0.72 & 0.035 & 25.9 & 0.923 & 0.741 & 0.37 & 0.69 & \textbf{0.993} & 0.98\\
++ decoder on hybrid latents & 0.67 & 0.58 & \textbf{8.3} & \textbf{0.69} & \textbf{0.033} & \textbf{26.1} & \textbf{0.924} & \textbf{0.769} & \textbf{0.41} & 0.69 & \textbf{0.993} & 0.98\\
+\bottomrule\end{tabular}}\end{table*}

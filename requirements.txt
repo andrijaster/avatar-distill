@@ -1,0 +1,11 @@
+torch>=2.3
+torchvision
+numpy
+scipy
+opencv-python
+soundfile
+safetensors
+lpips
+timm>=1.0.20
+pytorch-fid
+onnx
