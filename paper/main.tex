@@ -17,11 +17,21 @@
 \newcommand{\best}[1]{\textbf{#1}}
 \newcommand{\up}{$\uparrow$}
 \newcommand{\down}{$\downarrow$}
+% float placement: allow well-filled pages and avoid sparse float pages
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.6}
+\renewcommand{\dbltopfraction}{0.9}
+\renewcommand{\textfraction}{0.08}
+\renewcommand{\floatpagefraction}{0.8}
+\renewcommand{\dblfloatpagefraction}{0.8}
+\setcounter{topnumber}{4}
+\setcounter{bottomnumber}{2}
+\setcounter{totalnumber}{6}
+\setcounter{dbltopnumber}{4}
 
 \title{From Diffusion to Real Time: A Character-Agnostic Recipe for Distilling\\
 Audio-Driven Talking-Head Video into Small Autoregressive Avatars}
-\author{Andrija Petrovi\'c\\
-University of Belgrade, Faculty of Organizational Sciences}
+\author{Andrija Petrovi\'c \and Milo\v{s} Mili\'cevi\'c \and Emilija Stefanovi\'c \and Andreja Andreji\'c}
 \date{}
 
 \begin{document}
@@ -29,22 +39,22 @@ University of Belgrade, Faculty of Organizational Sciences}
 
 \begin{abstract}
 Audio-driven video diffusion models such as InfiniteTalk produce convincing talking-head video, but they need
-several GPU-seconds for every second of output and cannot drive an interactive avatar. We present a recipe that turns
-a few hours of a teacher's renders of one character into a 6.6\,M-parameter autoregressive model that generates the
-full $416\times720$ frame from speech alone, at \input{tables/rtf_inline.tex}of real time on a single GPU and with dozens
-of concurrent streams per GPU after TensorRT compilation. The recipe is identical for every character and needs no
-landmarks, 3D model or manual tuning: (i) a keyframe autoencoder whose decoder interpolates four frames from two
-latents, (ii) head stabilisation, so the step model predicts appearance and the mouth, not the uncertain head
-position, (iii) an L1 step model trained free-running over the latent grid, (iv) a mouth expert trained with a
-lip-sync expert and perceptual losses whose output is mixed in only for drawing and never re-enters the history,
-and (v) a decoder that sees the character's still image and is trained adversarially against discriminators on
-frozen DINOv3 features together with a temporal-consistency loss. We evaluate on six characters --- two studio
-presenters, two photorealistic synthetic people, a stylised CGI character and an anime character --- with
-full-reference, distributional, lip-sync and temporal metrics on every validation clip. Each stage of the recipe
-improves the result; the full recipe reaches teacher-level lip sync on all characters, raises the detail of the
-face by about half over the plain regression model while reducing FID roughly threefold, and a single four-hour
-decoder stage nearly matches a hand-tuned four-stage schedule. The code and an end-to-end training pipeline
-accompany the paper.
+several GPU-seconds for every second of output and cannot drive an interactive avatar. We present a recipe that
+distils a few hours of a teacher's renders of one character into a 6.6\,M-parameter autoregressive step model that
+generates the full $416\times720$ frame from speech alone, at \input{tables/rtf_inline.tex}on a single GPU and with
+dozens of concurrent real-time streams per GPU after TensorRT compilation. The recipe is identical for every
+character and needs no landmarks, 3D model or manual tuning: (i) a keyframe autoencoder whose decoder interpolates
+four frames from two latents, (ii) head stabilisation, so that the step model predicts appearance and the mouth
+rather than the head position, which speech does not determine, (iii) an L1 step model trained free-running over the
+latent grid, (iv) a mouth expert, trained with lip-sync and perceptual losses, whose output is used only for drawing
+the mouth and never re-enters the history, and (v) a reference decoder that sees the character's still image and is
+trained adversarially against discriminators on frozen DINOv3 features, together with a temporal-consistency loss.
+We evaluate on six characters --- two studio presenters, two photorealistic synthetic people, a stylised CGI
+character and an anime character --- with full-reference, distributional, lip-sync and temporal metrics on every
+validation clip. On the four characters trained with the full recipe, lip-sync confidence is within 5\,\% of the
+teacher's or above it, and the reference decoder raises facial detail by about half over the regression model while
+reducing FID threefold. A single four-hour decoder stage nearly matches a hand-tuned four-stage schedule. Code and
+an end-to-end training pipeline accompany the paper.
 \end{abstract}
 
 \section{Introduction}
@@ -53,32 +63,35 @@ models~\cite{sadtalker} to large audio-conditioned video diffusion models~\cite{
 The latter produce natural head motion, expressions and long, stable sequences, but every second of video costs
 several GPU-seconds of sampling with a multi-billion-parameter backbone~\cite{wan}. Conversational agents,
 customer-service avatars and live dubbing need the opposite trade-off: one fixed character, many simultaneous
-streams, and latency below a fraction of a second.
+streams, and latency of a fraction of a second.
 
 For a fixed character this trade-off can be changed by \emph{distillation}~\cite{kd}: the teacher renders hours of the
-character speaking, and a small student learns to reproduce the video from the audio alone. The student does not
-need to generalise across identities, which makes it small; the teacher supplies unlimited, perfectly paired and
-consistent data. The difficulty lies in what the student is asked to predict. Many aspects of a talking head are
-not determined by speech --- where the head is, when the eyes move, small expression changes --- and a regression
-student averages them. On a small bust the average is benign; on a close-up the average of head positions is a
-blurred face, and the blur feeds back through an autoregressive history.
+character speaking, and a small student learns to reproduce the video from the audio alone. The student need not
+generalise across identities, which keeps it small, and the teacher supplies as much perfectly paired, consistent
+data as needed. The difficulty lies in what the student is asked to predict. Many aspects of a talking head are
+not determined by speech --- where the head is, when the eyes move, small changes of expression --- and a regression
+student averages over them. On a small bust the average is benign; on a close-up, the average over head positions
+is a blurred face, and the blur feeds back through the autoregressive history.
 
 We found that a recipe tuned on two studio presenters failed on new characters with larger faces and stronger head
 motion: the student was blurred from the first second and drifted within a minute. This paper describes the
-character-agnostic recipe that came out of fixing it, and evaluates every component on six characters of very
-different appearance (\cref{fig:all}). Our contributions are:
+character-agnostic recipe that resulted from fixing this, and evaluates it on six characters of very different
+appearance (\cref{fig:all}). Our contributions are:
 \begin{itemize}
 \item A complete distillation recipe from teacher renders to a real-time avatar (6.6\,M-parameter step model,
       full $416\times720$ frame) that uses \emph{the same settings for every character}.
 \item \textbf{Head stabilisation} for the student: training on frames aligned to the character's still image and
-      moving the output back along a real head track, which removes the dominant source of regression blur. We
-      show that the interpolation used for the two warps matters as much as the alignment itself.
-\item A \textbf{hybrid mouth expert}: a lip-sync-trained copy of the step model whose prediction is used only for
-      drawing the mouth region, never for the history, combining the stability of L1 rollouts with expert lip sync.
-\item A \textbf{reference-conditioned decoder} trained against projected discriminators on frozen DINOv3
-      features~\cite{dinov3,projectedgan,add} and with a temporal-consistency loss. We show that the usual spectrally
-      normalised PatchGAN~\cite{pix2pix,sn} barely learns to separate student frames from teacher frames, while the
-      DINOv3 discriminator does, and that a single four-hour stage reproduces a hand-tuned four-stage schedule.
+      moving the output back along a real head track, which removes head position from what the student must
+      predict. We show that the interpolation of the two warps is critical: a bilinear round trip keeps less than
+      half of the detail of a frame, a Lanczos round trip 93\,\%.
+\item A \textbf{hybrid} of the step model and a \textbf{mouth expert}: a lip-sync-trained copy of the step model
+      whose prediction is used only for drawing the mouth region and never enters the history, which combines the
+      stability of L1 rollouts with expert lip sync.
+\item A \textbf{reference decoder}, conditioned on the character's still image and trained against projected
+      discriminators on frozen DINOv3 features~\cite{dinov3,projectedgan,add} with a temporal-consistency loss. We
+      show that the usual spectrally normalised PatchGAN~\cite{pix2pix,sn} barely learns to separate student frames
+      from teacher frames, whereas the DINOv3 discriminator does, and that a single four-hour stage nearly matches
+      a hand-tuned four-stage schedule.
 \item An evaluation protocol for free-running students that are spatially registered to the teacher (via the
       teacher's own head track), with full-reference, distributional, lip-sync and temporal metrics, and an
       end-to-end automatic training pipeline (data preparation, automatic face-region localisation, all stages).
@@ -97,29 +110,31 @@ that the two can be compared frame by frame). The recipe and all hyper-parameter
 \paragraph{Audio-driven talking heads.} Wav2Lip~\cite{wav2lip} in-paints the mouth of an existing video under the
 supervision of a pretrained lip-sync expert~\cite{syncnet}; MuseTalk~\cite{musetalk} and LatentSync~\cite{latentsync}
 do the same in a latent space, the latter with diffusion. SadTalker~\cite{sadtalker} predicts 3D motion coefficients
-and renders a single image. Diffusion models conditioned on audio, such as EMO~\cite{emo}, Hallo~\cite{hallo} and
+and animates a single image. Diffusion models conditioned on audio, such as EMO~\cite{emo}, Hallo~\cite{hallo} and
 InfiniteTalk~\cite{infinitetalk} (built on Wan~\cite{wan}), generate the whole frame including head and body motion
-and reach the highest realism, at a high cost. Person-specific models based on NeRF or Gaussian splatting
-\cite{adnerf,geneface,talkinggaussian} are fast at inference but need a real video of the person and a 3D-consistent
-face; they do not apply to drawn or stylised characters. Our student is person-specific as well, but it is trained on
-teacher renders, works directly in 2D on any style and needs no face model.
+and reach the highest realism, at a high computational cost. Person-specific models based on NeRF or Gaussian
+splatting~\cite{adnerf,geneface,talkinggaussian} are fast at inference but need a real video of the person and a
+3D-consistent face, and do not apply to drawn or stylised characters. Our student is also person-specific, but it is
+trained on teacher renders, works directly in 2D on any style and needs no face model.
+% BASELINES-RELATED: optional one-sentence slot for the open-source methods compared in the Experiments
+% (MuseTalk, LatentSync, Wav2Lip, an image-driven method); filled in together with the "% BASELINES" block.
 
 \paragraph{Distillation and adversarial training.} Knowledge distillation~\cite{kd} trains a small model on the
 outputs of a large one. Adversarial diffusion distillation~\cite{add} combines distillation with a discriminator on
 frozen DINOv2~\cite{dinov2} features, following projected GANs~\cite{projectedgan} and StyleGAN-T~\cite{stylegant};
-frozen self-supervised features make the discriminator strong from the start. We use the same idea with
-DINOv3~\cite{dinov3} for a decoder that must turn averaged latents into sharp frames, together with
-DiffAugment~\cite{diffaug} and the perceptual loss of~\cite{lpips}.
+frozen self-supervised features make the discriminator strong from the start. We apply the same idea with
+DINOv3~\cite{dinov3} to a decoder that must turn averaged latents into sharp frames, together with
+DiffAugment~\cite{diffaug} and the LPIPS perceptual loss~\cite{lpips}.
 
 \paragraph{Autoregressive generation.} A model that consumes its own outputs drifts unless it is trained on them
-\cite{scheduledsampling}. We train the step model through several of its own predictions and keep every component
-that is not trained this way (the mouth expert) out of the history. We also tried flow matching
-\cite{flowmatching,rectifiedflow} for the step model to avoid regression to the mean; it produced sharper frames but
-under-articulated the mouth, and stabilisation addressed the cause of the blur more directly.
+\cite{scheduledsampling}. We train the step model through several of its own predictions and keep the one component
+that cannot be trained to be stable in this way, the mouth expert, out of the history. We also tried flow
+matching~\cite{flowmatching,rectifiedflow} for the step model to avoid regression to the mean; it produced sharper
+frames but under-articulated the mouth, and stabilisation addresses the cause of the blur more directly.
 
 \section{Method}
-\Cref{fig:pipeline} summarises the recipe. All stages operate on one character at a time except the autoencoder,
-the audio features and the lip-sync expert, which are shared by all characters of a data set.
+\Cref{fig:pipeline} summarises the recipe. Every stage is trained per character, except the autoencoder, the audio
+features and the lip-sync expert, which are shared by all characters of a data set.
 
 \begin{figure}[t]
 \centering\small
@@ -129,159 +144,178 @@ the audio features and the lip-sync expert, which are shared by all characters o
 features $\mid$ SyncNet\\[2pt]
 \textbf{Per character}: ECC head track \& aligned frames $\rightarrow$ latents $\rightarrow$
 \textbf{S1}: L1 step model (6\,h) $\rightarrow$ \textbf{M}: mouth expert (12 GPU-h) $\rightarrow$
-\textbf{D}: reference decoder + DINOv3 D + temporal loss (4\,h)\\[2pt]
-\textbf{Inference}: audio $\rightarrow$ Whisper window $\rightarrow$ step (history) + expert (mouth only)
-$\rightarrow$ decoder (4 frames / latent) $\rightarrow$ head track $\rightarrow$ frame
+\textbf{D}: reference decoder + DINOv3 discriminators + temporal loss (4\,h)\\[2pt]
+\textbf{Inference}: audio $\rightarrow$ Whisper window $\rightarrow$ step model (history) + mouth expert (mouth
+only) $\rightarrow$ decoder (4 frames / latent) $\rightarrow$ head track $\rightarrow$ frame
 \end{minipage}}
 \caption{The recipe. Times are on one NVIDIA H200; settings are the same for every character.}
 \label{fig:pipeline}
 \end{figure}
 
 \subsection{Data}
-The teacher renders clips of 20\,s--3\,min from a still image of the character and an audio track. Video is
-re-encoded to 20\,fps at $416\times720$ (full frame, no crop: hair, ears, shoulders are part of the character).
-Every 25th clip of each character and language is held out for validation.
+The teacher renders clips of 20\,s to 3\,min from a still image of the character and an audio track. Video is
+re-encoded to 20\,fps at $416\times720$; we keep the full frame, since hair, ears and shoulders are part of the
+character. Every 25th clip of each character and language is held out for validation.
 
 \subsection{Keyframe autoencoder}
 A convolutional VAE-style encoder~\cite{vae,ldm} maps a frame to a $16\times90\times52$ latent (stride 8). Only every
 fourth frame is encoded (keyframes, 5 latents per second); the decoder receives two consecutive keyframe latents
 $z_j, z_{j+1}$ and a phase $p\in\{0,1,2,3\}$ and renders frame $4j+p$. The step model thus runs at 5\,Hz while the
-output is 20\,fps. The autoencoder is trained with L1, LPIPS~\cite{lpips} and a small KL term (6\,h); it is shared
-by all characters of a data set.
+output is 20\,fps. The autoencoder is trained for 6\,h with L1, LPIPS~\cite{lpips} and a small KL term.
 
 \subsection{Audio features}
-For latent $j$ (time $0.2j$\,s) a 2\,s window of 16\,kHz audio ending $0.6$\,s after $0.2j$ is encoded with the
-Whisper-tiny encoder~\cite{whisper}; the last 40 frames ($-0.2$ to $+0.6$\,s, 384 channels) are the step model's
-audio condition. The look-ahead matches the teacher, whose mouth leads the sound by about 100\,ms.
+For latent $j$ (time $0.2j$\,s), a 2\,s window of 16\,kHz audio ending $0.6$\,s after $0.2j$ is encoded with the
+Whisper-tiny encoder~\cite{whisper}; the last 40 frames ($-0.2$ to $+0.6$\,s, 384 channels) form the audio condition
+of the step model. The look-ahead matches the teacher, whose mouth leads the sound by about 100\,ms.
 
 \subsection{Step model and free-running L1 training}
 The step model is a U-Net~\cite{unet} over the latent grid ($90\times52\rightarrow45\times26\rightarrow23\times13$
-and back) with cross-attention to the audio tokens at the two coarse levels and self-attention at the coarsest;
-it receives the last 8 normalised latents (1.6\,s) and a character embedding and predicts the change of the newest
-latent (6.6\,M parameters). It is trained with an L1 loss (mouth rows weighted $\times4$) through 4 of its own
-predictions with Gaussian noise on the history, and the checkpoint with the lowest free-running error over 30\,s of
-held-out clips is kept. A live session starts from the character's \emph{canonical latent}, the mean of the first
-latents of its clips (the teacher starts every clip from the same still image).
+and back) with cross-attention to the audio tokens at the two coarse levels and self-attention at the coarsest
+(6.6\,M parameters). It receives the last 8 normalised latents (1.6\,s) and a character embedding and predicts the
+change of the newest latent. It is trained with an L1 loss (mouth rows weighted $\times4$) through 4 of its own
+predictions, with Gaussian noise on the history; we keep the checkpoint with the lowest free-running error over
+30\,s of held-out clips. A live session starts from the character's \emph{canonical latent}, the mean of the first
+latents of its clips (the teacher starts every clip from the same still image). We call the step model trained on
+stabilised frames (\cref{sec:stab}) \emph{S1}.
 
 \subsection{Head stabilisation}
 \label{sec:stab}
 A regression model trained on raw frames must predict where the head will be, which speech does not determine; the
-L1 optimum is the mean of the possible positions, i.e.\ a blurred face, and on close-ups the blur dominates.
-We therefore remove rigid head motion from the training data. For every frame, a Euclidean transform (translation
-and rotation) of the head region to the character's still image is estimated with ECC~\cite{ecc} at half
-resolution, initialised from the previous frame and smoothed over time (Gaussian, $\sigma=1.5$ frames). The step
-model learns on the aligned frames; at inference its frames are moved back along a head track taken from the
-character's data (for evaluation, the clip's own track, which registers the student to the teacher). The forward
-and inverse warps use Lanczos interpolation~\cite{lanczos}: a bilinear warp there and back keeps only about half of
-the Laplacian energy of a frame, Lanczos 94\,\% (\cref{sec:interp}).
+L1 optimum is the mean over the possible positions, i.e.\ a blurred face. We therefore remove rigid head motion from
+the training data. For every frame, a Euclidean transform (translation and rotation) of the head region to the
+character's still image is estimated with ECC~\cite{ecc} at half resolution, initialised from the previous frame
+and smoothed over time (Gaussian, $\sigma=1.5$ frames). The step model is trained on the aligned frames; at
+inference its frames are moved back along a head track taken from the character's data (for evaluation, the clip's
+own track, which registers the student to the teacher). The recipe uses Lanczos interpolation~\cite{lanczos} for the
+forward and inverse warps: a bilinear warp there and back keeps only about half of the Laplacian energy of a frame,
+Lanczos 93\,\% (\cref{sec:interp}).
 
-\subsection{Hybrid mouth expert}
-Lip sync from an L1 model is good in timing but under-articulated. The mouth expert is a copy of the step model
-(initialised from it, with a 64-d AR(1) noise input) trained through 3 of its own steps \emph{and through the frozen
-decoder}: latent L1, pixel L1 (mouth $\times6$), LPIPS on the frame and on the $2\times$ mouth crop, a lip-sync
-loss from a SyncNet~\cite{syncnet,wav2lip} trained on the teacher data (5-frame mouth windows against 450\,ms of
-audio), and small patch discriminators on the frame, eyes and mouth. Such models produce lively mouths but drift
-within one to two minutes when they drive the rollout. In the \emph{hybrid}, the L1 model runs the rollout and alone
-fills the history; the expert predicts the next latent from the same history and only its mouth region (a feathered
-latent mask) is used for drawing. The expert's output never re-enters the history, so its errors cannot accumulate.
+\subsection{Mouth expert and hybrid rollout}
+The mouth of an L1 step model is well timed but under-articulated. The \emph{mouth expert} is a copy of the step
+model (initialised from it, with an additional 64-d AR(1) noise input) trained through 3 of its own steps \emph{and
+through the frozen decoder}, with latent L1, pixel L1 (mouth $\times6$), LPIPS on the frame and on the $2\times$
+mouth crop, a lip-sync loss from a SyncNet~\cite{syncnet,wav2lip} trained on the teacher data (5-frame mouth windows
+against 450\,ms of audio), and small patch discriminators on the frame, eyes and mouth. Models trained in this way
+produce lively mouths but drift within one to two minutes when they drive the rollout. In the \emph{hybrid}, S1 runs
+the rollout and alone fills the history; the mouth expert predicts the next latent from the same history, and only
+its mouth region (a feathered latent mask) replaces that of S1 in the latent that is drawn. The expert's output
+never re-enters the history, so its errors cannot accumulate.
 
-\subsection{Reference-conditioned decoder}
-The latents of a regression model are smoother than the teacher's, and the autoencoder's decoder has never seen such
-latents. We fine-tune the decoder on the latents that the hybrid actually produces from the true history (3 steps,
-with a quarter of the batches on true latents) against the true teacher frames, and give it the character's still
-image: features of the image are injected at $1/4$, $1/2$ and full resolution through zero-initialised layers
-(20\,k parameters), so the decoder can copy skin, hair and eye detail. The losses are pixel L1 (eyes $\times3$, mouth
-$\times4$), LPIPS on the frame and the $2\times$ mouth crop, and two adversarial terms. The discriminators are
-\emph{projected}: a frozen DINOv3 ViT-B/16~\cite{dinov3} extracts tokens from layers 3, 6, 9 and 12, and small
-spectrally normalised convolutional heads~\cite{sn} on each token map are trained with the hinge loss; one sees the
-head box ($304\times352$, weight 0.3), the other the $2\times$ mouth box (weight 0.15); real and fake inputs pass
-through DiffAugment~\cite{diffaug} (colour, $\pm1/8$ translation). Finally, a temporal-consistency loss (weight 2)
-compares the change between consecutive frames, $\lVert(\hat x_{t+1}-\hat x_t)-(x_{t+1}-x_t)\rVert_1$ with the same
-region weights, which suppresses frame-to-frame shimmer of adversarially generated texture~\cite{vid2vidtemporal}.
-The decoder stage runs 4\,h on one GPU.
+\input{tables/data.tex}
+\input{tables/main.tex}
+\subsection{Reference decoder}
+The latents of a regression model are smoother than the teacher's, and the decoder of the autoencoder has never seen
+such latents. We fine-tune it on the latents that the hybrid actually produces from the true history (3 steps, with
+a quarter of the batches on true latents) against the true teacher frames, and condition it on the character's
+still image: features of the image are injected at $1/4$, $1/2$ and full resolution through zero-initialised layers
+(20\,k parameters), so that the decoder can copy skin, hair and eye detail. We call the result the \emph{reference
+decoder}. The losses are pixel L1 (eyes $\times3$, mouth $\times4$), LPIPS on the frame and on the $2\times$ mouth
+crop, and two adversarial terms. The discriminators are \emph{projected}: a frozen DINOv3 ViT-B/16~\cite{dinov3}
+extracts tokens from layers 3, 6, 9 and 12, and small spectrally normalised convolutional heads~\cite{sn} on each
+token map are trained with the hinge loss. One discriminator sees the head box ($304\times352$, weight 0.3), the
+other the $2\times$ mouth box (weight 0.15); real and fake inputs pass through DiffAugment~\cite{diffaug} (colour,
+$\pm1/8$ translation). Finally, a temporal-consistency loss (weight 2) compares the change between consecutive
+frames, $\lVert(\hat x_{t+1}-\hat x_t)-(x_{t+1}-x_t)\rVert_1$ with the same region weights, which suppresses
+frame-to-frame shimmer of adversarially generated texture~\cite{vid2vidtemporal}. The decoder stage takes 4\,h on
+one GPU. We refer to S1, the mouth expert and the reference decoder together as the \emph{full recipe}.
 
 \subsection{Automatic regions}
 The eye, mouth and head boxes used by the losses, the hybrid mask and stabilisation are found from the teacher
 videos without landmarks: the mouth is the maximum of the temporal-difference energy in the central part of the
-frame, the eyes the strongest change in a band above it (blinks), and the head box is placed relative to them. This
-works for photorealistic, CGI and anime characters alike (\cref{sec:regions}).
+frame, the eyes are the strongest change in a band above it (blinks), and the head box is placed relative to both.
+The same procedure is applied to photorealistic, CGI and anime characters (\cref{sec:regions}).
 
 \section{Experiments}
 \subsection{Setup}
-\paragraph{Characters.} Two studio presenters (one female, one male; 7.7\,h of teacher video each, Serbian and
-English) were rendered by InfiniteTalk~\cite{infinitetalk} from photographs. Four further characters were generated
-for this study from still images (\cref{fig:all}): a photorealistic man and woman (RealVisXL~\cite{realvisxl}), a
-stylised CGI character (SDXL~\cite{sdxl}) and an anime character (Animagine XL 4~\cite{animagine}), each with about
-2\,h of Serbian and 2\,h of English speech (audio of the presenters), 16.1\,h in total. Faces of the new characters
-are about $1.8\times$ larger than those of the presenters and their heads move 1.5--3$\times$ more.
-\Cref{tab:data} lists the data.
+\paragraph{Characters.} Two studio presenters (Presenter~M and Presenter~F; 7.6--7.9\,h of teacher video each,
+Serbian and English) were rendered by InfiniteTalk~\cite{infinitetalk} from photographs. Four further characters
+were generated for this study from still images (\cref{fig:all}): a photorealistic man and woman
+(RealVisXL~\cite{realvisxl}; \emph{Man}, \emph{Woman}), a stylised 3D character (SDXL~\cite{sdxl}; \emph{CGI}) and an
+anime character (Animagine XL 4~\cite{animagine}; \emph{Anime}), each with about 2\,h of Serbian and 2\,h of English
+speech (the audio of the presenters), about 16\,h in total. The faces of the new characters are about $1.8\times$
+larger than those of the presenters and their heads move 1.5--3$\times$ more. \Cref{tab:data} lists the data.
 
-\input{tables/data.tex}
 
-\paragraph{Training.} One NVIDIA H200 per stage unless stated: autoencoder 6\,h, SyncNet 3\,h (shared), and per
-character L1 step model 6\,h, mouth expert 12 GPU-h (3 GPUs $\times$ 4\,h), decoder 4\,h. The presenters were trained
-with an earlier version of the recipe (no stabilisation, decoder fine-tuned without reference image and
-discriminator), which we report as a baseline in \cref{tab:mr}.
+\paragraph{Training.} Each stage uses one NVIDIA H200 unless stated otherwise: autoencoder 6\,h and SyncNet 3\,h
+(shared); per character, S1 6\,h, mouth expert 12 GPU-h (3 GPUs $\times$ 4\,h) and reference decoder 4\,h. The
+presenters were trained with an earlier version of the recipe (no stabilisation; decoder fine-tuned without
+reference image and discriminators), which we report separately in \cref{tab:mr}.
 
-\paragraph{Evaluation protocol.}\label{sec:protocol} Every validation clip is generated free-running from its audio only, starting from
-the canonical latent, and moved back along the clip's own head track. Student and teacher are therefore registered
-in head position, while mouth, eyes and expression are the student's own. We report, against the teacher:
-PSNR, SSIM~\cite{ssim} and LPIPS (AlexNet)~\cite{lpips} on every 4th frame; FID~\cite{fid} (Inception) on whole frames
-and FD-DINO~\cite{fddino} (DINOv3-B) on the head box, every 5th frame pooled over all clips of a character;
-\emph{sharpness}, the Laplacian variance of the student's head (mouth) box divided by the teacher's (median over
-frames; 1 = as detailed as the teacher); \emph{keep}, sharpness of the last third of a clip over the first third
-(stability); \emph{Sync}, the confidence of our SyncNet (trained on teacher data) for the student, next to the
-teacher's own value; \emph{lip-r}, the correlation of the mouth-opening signals of student and teacher (same audio);
-\emph{dyn}, mouth motion energy relative to the teacher; \emph{flicker}, second temporal difference in the eye box
-relative to the teacher; and \emph{ID}, the cosine similarity of DINOv3 embeddings of the head boxes. The ``AE''
-rows pass the teacher's own frames through the autoencoder and show what the representation can reach.
+\paragraph{Evaluation protocol.}\label{sec:protocol} Every validation clip is generated free-running from its audio
+alone, starting from the canonical latent, and moved back along the clip's own head track. Student and teacher are
+therefore registered in head position, while mouth, eyes and expression are the student's own. We report, against
+the teacher: PSNR, SSIM~\cite{ssim} and LPIPS (AlexNet)~\cite{lpips} on every 4th frame; FID~\cite{fid} (Inception)
+on whole frames and FD$_\text{DINO}$~\cite{fddino} (DINOv3-B) on the head box, on every 5th frame pooled over all
+clips of a character; \emph{Sharp$_f$} and \emph{Sharp$_m$}, the Laplacian variance of the student's head and mouth
+box divided by the teacher's (median over frames; 1 = as detailed as the teacher); \emph{Keep}, Sharp$_f$ of the
+last third of a clip over that of the first third (stability); \emph{Sync}, the confidence of our SyncNet (trained
+on teacher data) for the student, reported next to the teacher's own value; \emph{Lip-r}, the correlation of the
+mouth-opening signals of student and teacher (same audio); \emph{Dyn}, mouth motion energy relative to the teacher;
+\emph{Flick.}, the second temporal difference in the eye box relative to the teacher; and \emph{ID}, the cosine
+similarity of DINOv3 embeddings of the head boxes. The ``AE'' rows pass the teacher's own frames through the
+autoencoder and show what the representation can reach with its original, non-adversarial decoder.
 
 \subsection{Main results}
-\Cref{tab:main} gives the results of the recipe stages on the four new characters. Stabilised L1 (S1) is stable over
-full three-minute clips but soft. The mouth expert raises lip sync to the teacher's level and makes the mouth
-markedly more dynamic; the reference decoder with DINOv3 discriminators and the temporal loss adds most of the
-detail of face and mouth and reduces FID about threefold and FD-DINO about sevenfold, while identity similarity
-and stability over the clip (Keep) stay at their level. In detail the full model reaches or exceeds the
-autoencoder row, which uses the non-adversarial autoencoder decoder. \Cref{fig:stages} shows the progression on the photorealistic man,
-whose large, detailed face was the hardest case.
-
-\input{tables/main.tex}
+\Cref{tab:main} reports the stages of the recipe on the four new characters. S1 is stable over clips of up to three
+minutes (Keep 0.90--0.99) but soft (mean Sharp$_f$ 0.41). The mouth expert raises Sync from 0.524 to 0.684 on
+average --- to within 5\,\% of the teacher's value on the Man, the Woman and CGI, and above it on Anime --- and mouth
+motion (Dyn) from 0.55 to 0.78 of the teacher's, at unchanged Keep. The reference decoder then adds most of the
+facial detail (Sharp$_f$ 0.43 to 0.63), lowers FID from 22.1 to 8.1 and FD$_\text{DINO}$ from 2.00 to 0.35, and
+raises ID to 0.990, again at unchanged Keep. PSNR and SSIM change by at most 0.2\,dB and 0.012 across the stages:
+with mouth, eyes and expression generated freely, these pixel-aligned measures respond little to detail. The full
+recipe exceeds the AE row in face detail on all four characters and in mouth detail on three of them.
+\Cref{fig:stages} shows the progression on the Man.
 
 \begin{figure*}[t]
 \centering
 \includegraphics[width=\textwidth]{figs/stages_face.jpg}\\[2pt]
 \includegraphics[width=\textwidth]{figs/mouth_stages.jpg}
-\caption{Recipe stages on the photorealistic man (held-out clip, same moment; top: face, bottom: mouth,
-upscaled). Each stage adds detail; the full recipe is stable over the whole clip.}
+\caption{Recipe stages on the Man (held-out clip, same moment; top: face, bottom: mouth, upscaled). Each stage adds
+detail.}
 \label{fig:stages}
 \end{figure*}
 
+\input{tables/dec.tex}
+
+% BASELINES
+% Comparison with open-source methods (MuseTalk, LatentSync, Wav2Lip, an image-driven method) on the evaluation
+% clips goes here, as a subsection after the main results; filled in by a later pass.
+
 \subsection{Ablations}
-\paragraph{Per-character models and stabilisation.} \Cref{tab:stab} compares an L1 model trained jointly on all four
-new characters with per-character models on raw frames and per-character models on stabilised frames.
+\paragraph{Per-character models and stabilisation.} \Cref{tab:stab} compares an L1 step model trained jointly on all
+four new characters with per-character models on raw and on stabilised frames (autoencoder decoder, no mouth
+expert). Training one model per character gives the largest single gain: FID falls from 71.4 to 22.6 on the Man and
+from 119.5 to 22.1 on Anime. Stabilisation helps most where the head moves most (\cref{tab:data}): on Anime it
+halves FID (22.1 to 11.7) and raises Sharp$_f$ from 0.30 to 0.39 and Lip-r from 0.19 to 0.32. On the Man it improves
+the mouth (Lip-r 0.70 to 0.75, Dyn 0.42 to 0.51) and FD$_\text{DINO}$ (3.72 to 3.26), while Sharp$_f$ and FID are
+better on raw frames (0.54 and 22.6 against 0.44 and 32.2). This run used bilinear warps, which by themselves remove
+about half of the Laplacian energy of a frame (\cref{tab:interp}); this observation is what led to the Lanczos
+warps of the recipe.
 
 \input{tables/stab.tex}
 
-\paragraph{Decoder.} \Cref{tab:dec} isolates the decoder on the photorealistic man; all rows share the same L1 model
-and, from RR3 on, the same mouth expert. Fine-tuning the decoder with the reference image (RR) halves FID with
-respect to the autoencoder decoder. A spectrally normalised PatchGAN adds facial detail but little at the mouth,
-also with three times its weight and an extra mouth discriminator (G3U) or with an R1 penalty~\cite{r1} instead of
-spectral normalisation (GQ3, which also makes the eyes flicker). DINOv3 discriminators give the largest gain: from
-G3U, FID drops from 12.3 to 6.9, FD-DINO from 1.31 to 0.46 and mouth detail rises to 0.77 of the teacher, more for
-the larger backbone (B vs.\ S) and the higher weight. The one-stage decoder (REC, 4\,h from the autoencoder)
-nearly matches DB3, which needed four consecutive stages ($\approx$11.5\,h) with hand-chosen settings. The
-temporal loss reduces eye flicker with nearly unchanged detail and slightly better lip sync. Adding the DINOv3
-discriminator to the mouth expert (MD) changes little: the expert decides the shape of the mouth, the decoder its
-rendering.
+\paragraph{Decoder.} \Cref{tab:dec} isolates the decoder on the Man; all rows share the same S1 and, from RR3 on,
+the same mouth expert. Fine-tuning the decoder with the reference image (RR) halves FID relative to the autoencoder
+decoder (32.2 to 16.5). A spectrally normalised PatchGAN at weight 0.1 (RRG) adds facial detail (Sharp$_f$ 0.50 to
+0.66) but little at the mouth (Sharp$_m$ 0.42 to 0.45). Tripling its weight and adding a mouth discriminator (G3U)
+raises Sharp$_m$ to 0.69 but leaves FID at 12.3; a PatchGAN with an R1 penalty~\cite{r1} instead of spectral
+normalisation (GQ3) reaches Sharp$_m$ 0.56 and FID 11.7 and makes the eyes flicker (Flick.\ 1.25). The DINOv3
+discriminators give the largest gain: starting from G3U, DB3 lowers FID from 12.3 to 6.9 and FD$_\text{DINO}$ from
+1.31 to 0.46 and raises Sharp$_m$ to 0.77; FID improves both with the larger backbone (ViT-B against ViT-S) and with
+the higher weight. The one-stage decoder of the recipe (REC, 4\,h from the autoencoder decoder) nearly matches DB3
+(FID 7.4 against 6.9, FD$_\text{DINO}$ 0.43 against 0.46, Sharp$_f$ 0.76 against 0.78), which took four consecutive
+stages ($\approx$11.5\,h) with hand-chosen settings. Adding the temporal loss to DB3 lowers Flick.\ from 0.71 to 0.64
+at nearly unchanged detail and Sync (FID 8.0). Adding a DINOv3 discriminator to the mouth expert (MD) changes
+little: the expert decides the shape of the mouth, the decoder its rendering.
 
-\input{tables/dec.tex}
 
 \paragraph{Why PatchGAN does not help.} \Cref{fig:dloss} shows the discriminator loss during decoder fine-tuning.
-With two discriminators the hinge loss of a discriminator that cannot separate real from fake is 4. The spectrally
+With two discriminators, the hinge loss of a discriminator that cannot separate real from fake is 4. The spectrally
 normalised PatchGANs stay at 3.9--4.0 for the whole run --- the same behaviour as in the GAN phase of the
 autoencoder --- so their gradient carries little information. Without spectral normalisation and with R1 they
-separate briefly and are fooled as soon as the generator is switched on. The DINOv3 heads separate student from
-teacher frames within a few hundred steps (loss 0.5 for ViT-B) and keep providing a signal afterwards.
+separate briefly and return to chance as soon as the generator's adversarial term is switched on. The DINOv3 heads
+separate student from teacher frames within a few hundred steps (loss 0.5 for ViT-B) and stay below the PatchGAN
+level once the generator responds.
 
 \begin{figure}[t]
 \centering
@@ -293,27 +327,38 @@ adversarial term switched on.}
 
 \paragraph{Interpolation of the head warps.}
 \label{sec:interp}
-\Cref{tab:interp} measures the sharpness that survives aligning a teacher frame and moving it back with different
-interpolations, and the effect of re-training the per-character stages on Lanczos-aligned frames.
+\Cref{tab:interp} measures how much detail (Laplacian variance relative to the original frame) survives aligning a
+teacher frame and moving it back. Bilinear interpolation keeps 0.63 after one warp and 0.48 after the round trip,
+bicubic 0.86 and Lanczos 0.93 after the round trip, with a round-trip PSNR of 42.8, 50.3 and 53.4\,dB. Since every
+training frame is warped once and every output frame once more, the recipe uses Lanczos for both warps.
+\input{tables/warp_note.tex}
 
 \input{tables/interp.tex}
 
 \paragraph{Automatic regions.}
 \label{sec:regions}
-\Cref{tab:regions} compares the automatically found boxes with hand-placed boxes.
+\Cref{tab:regions} compares the automatically found boxes with hand-placed boxes. The head box, which masks the
+alignment and frames the head discriminator, agrees best (IoU 0.83--0.96); the smaller mouth and eye boxes reach a
+mean IoU of 0.65 and 0.66.
 
 \input{tables/regions.tex}
 
 \subsection{Studio presenters}
-\Cref{tab:mr} reports the two presenters, trained with the earlier version of the recipe, with the same protocol.
+\Cref{tab:mr} reports the two presenters, trained with the earlier version of the recipe and evaluated with the
+same protocol. On these smaller faces an L1 step model on raw frames already keeps much of the facial detail
+(Sharp$_f$ 0.77 and 0.80). The mouth expert raises Sync above the teacher's value (0.759 and 0.741 against 0.706 and
+0.705) and Sharp$_m$ from 0.50 to 0.84 and from 0.48 to 0.75. The earlier decoder, fine-tuned on hybrid latents
+without reference image and discriminators, lowers FID further (9.5 to 7.8 and 9.4 to 8.3) and raises Sync, but
+reduces detail (Sharp$_f$ 0.81 to 0.65 and 0.67). The reference decoder of the full recipe removes this trade-off:
+on the new characters it raises detail and lowers FID at the same time (\cref{tab:main}).
 
 \input{tables/mr.tex}
 
 \subsection{Speed and deployment}
 \Cref{tab:speed} lists model sizes and speed. Generation is causal with a fixed 0.6\,s audio look-ahead. Compiled
-with TensorRT (step and expert INT8, decoder and audio encoder FP16), one latent (four frames) takes 3.5--3.9\,ms on
-an H200; an RTX A6000 sustains 44 and an H200 56 simultaneous real-time streams. The teacher needed about 7.5
-H200-seconds per second of video for the renders used here.
+with TensorRT (step model and mouth expert INT8, decoder and audio encoder FP16), one latent (four frames) takes
+3.5--3.9\,ms on an H200; an RTX A6000 sustains 44 and an H200 56 simultaneous real-time streams. The teacher needed
+about 7.5 H200-seconds per second of video for the renders used here.
 
 \input{tables/speed.tex}
 
@@ -321,15 +366,14 @@ H200-seconds per second of video for the renders used here.
 A diffusion talking-head model can be distilled into a small, real-time, autoregressive avatar of one character with
 a recipe that does not change from character to character. The decisive steps were to take away from the student
 what speech does not determine (head motion), to separate the stable rollout from the expressive mouth, and to
-let a decoder that knows the character's appearance be judged by frozen self-supervised features. The same
-pipeline, from teacher renders to a deployable model, runs end to end without manual steps.
+let a decoder that knows the character's appearance be judged by frozen self-supervised features. The pipeline runs
+end to end, from teacher renders to a deployable model, without manual steps.
 
 {\small
 \bibliographystyle{abbrvnat}
 \bibliography{references}
 }
 
-\clearpage
 \appendix
 \input{appendix}
 \end{document}

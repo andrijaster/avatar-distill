@@ -1,12 +1,12 @@
-\begin{table}[t]\centering\small\setlength{\tabcolsep}{2.2pt}
-\caption{Decoder ablation on the Man (same L1 model; mouth expert from RR3 on). Staged rows continue from the row
+\begin{table*}[t]\centering\small\setlength{\tabcolsep}{6pt}
+\caption{Decoder ablation on the Man (same S1; mouth expert from RR3 on). Staged rows continue from the row
 above them (RR3 from RR, RRG3 from RRG, G3U/GQ3 from RRG3, D* from G3U). Weights: head / mouth discriminator.
-Flick.: eye-box temporal energy relative to the teacher.}\label{tab:dec}
-\resizebox{\columnwidth}{!}{\begin{tabular}{lccccccc}\toprule
+Flick.: second temporal difference in the eye box relative to the teacher.}\label{tab:dec}
+\begin{tabular}{lccccccc}\toprule
 Decoder & Sharp$_f$\up & Sharp$_m$\up & FID\down & FD$_\text{DINO}$\down & LPIPS\down & Sync\up & Flick.\\\midrule
 \multicolumn{8}{l}{\emph{No decoder fine-tuning}}\\
 S1 (AE decoder) & 0.44 & 0.40 & 32.2 & 3.26 & 0.116 & 0.593 & 0.39\\
-+ expert (AE decoder) & \textbf{0.47} & \textbf{0.61} & \textbf{30.3} & \textbf{2.49} & \textbf{0.113} & \textbf{0.715} & 0.39\\
++ mouth expert (AE decoder) & \textbf{0.47} & \textbf{0.61} & \textbf{30.3} & \textbf{2.49} & \textbf{0.113} & \textbf{0.715} & 0.39\\
 \midrule
 \multicolumn{8}{l}{\emph{Decoder on L1 latents (3 h)}}\\
 RR: + reference image & 0.50 & 0.42 & 16.5 & 2.52 & 0.084 & 0.619 & 0.45\\
@@ -22,8 +22,8 @@ DB1: DINOv3-B 0.1/0.05 ($+$3 h) & 0.74 & 0.76 & 8.1 & \textbf{0.45} & \textbf{0.
 DS3: DINOv3-S 0.3/0.15 ($+$3 h) & 0.75 & \textbf{0.77} & 7.5 & 0.48 & \textbf{0.073} & 0.741 & 0.72\\
 DB3: DINOv3-B 0.3/0.15 ($+$3 h) & \textbf{0.78} & \textbf{0.77} & 6.9 & 0.46 & \textbf{0.072} & 0.734 & 0.71\\
 DB3 + temporal loss ($+$2 h) & 0.76 & 0.76 & 8.0 & 0.46 & 0.074 & 0.738 & 0.64\\
-MD: DINOv3 in the expert, DB3 decoder & 0.76 & 0.73 & \textbf{6.7} & 0.51 & \textbf{0.073} & 0.743 & 0.71\\
+MD: DINOv3 in the mouth expert, DB3 decoder & 0.76 & 0.73 & \textbf{6.7} & 0.51 & \textbf{0.073} & 0.743 & 0.71\\
 \midrule
 \multicolumn{8}{l}{\emph{One stage (4 h from the AE)}}\\
 REC: DB3 settings & \textbf{0.76} & \textbf{0.75} & \textbf{7.4} & \textbf{0.43} & \textbf{0.075} & \textbf{0.714} & 0.68\\
-\bottomrule\end{tabular}}\end{table}
+\bottomrule\end{tabular}\end{table*}

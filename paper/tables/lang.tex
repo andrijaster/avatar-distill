@@ -1,65 +1,65 @@
-\begin{table*}[p]\centering\small\setlength{\tabcolsep}{4pt}
+\begin{table*}[tp]\centering\small\setlength{\tabcolsep}{4pt}
 \caption{Results per language (all validation clips of each character and language). Sync$_T$: the teacher's
-own SyncNet confidence on the same clips.}\label{tab:lang}
+own SyncNet confidence on the same clips. The presenters use the earlier recipe of \cref{tab:mr}.}\label{tab:lang}
 \begin{tabular}{lcccccccccc}\toprule
 Model & Sharp$_f$\up & Sharp$_m$\up & LPIPS\down & SSIM\up & Sync\up & Sync$_T$ & Lip-r\up & Dyn & Flick. & ID\up\\\midrule
 \multicolumn{11}{l}{\emph{Man, Serbian (3 clips, 3.9 min)}}\\
 S1 & 0.40 & 0.37 & 0.127 & \textbf{0.904} & 0.581 & 0.742 & 0.77 & 0.50 & 0.37 & 0.969\\
-+ expert & 0.44 & 0.59 & 0.124 & 0.902 & \textbf{0.711} & 0.742 & 0.78 & 0.69 & 0.37 & 0.973\\
-full & \textbf{0.75} & \textbf{0.74} & \textbf{0.083} & 0.891 & 0.709 & 0.742 & \textbf{0.79} & 0.76 & 0.68 & \textbf{0.982}\\
++ mouth expert & 0.44 & 0.59 & 0.124 & 0.902 & \textbf{0.711} & 0.742 & 0.78 & 0.69 & 0.37 & 0.973\\
+full recipe & \textbf{0.75} & \textbf{0.74} & \textbf{0.083} & 0.891 & 0.709 & 0.742 & \textbf{0.79} & 0.76 & 0.68 & \textbf{0.982}\\
 \midrule
 \multicolumn{11}{l}{\emph{Man, English (4 clips, 5.5 min)}}\\
 S1 & 0.46 & 0.43 & 0.108 & \textbf{0.915} & 0.602 & 0.750 & 0.73 & 0.52 & 0.41 & 0.974\\
-+ expert & 0.49 & 0.62 & 0.105 & 0.913 & \textbf{0.718} & 0.750 & 0.74 & 0.69 & 0.41 & 0.978\\
-full & \textbf{0.77} & \textbf{0.77} & \textbf{0.070} & 0.903 & \textbf{0.718} & 0.750 & \textbf{0.75} & 0.75 & 0.69 & \textbf{0.986}\\
++ mouth expert & 0.49 & 0.62 & 0.105 & 0.913 & \textbf{0.718} & 0.750 & 0.74 & 0.69 & 0.41 & 0.978\\
+full recipe & \textbf{0.77} & \textbf{0.77} & \textbf{0.070} & 0.903 & \textbf{0.718} & 0.750 & \textbf{0.75} & 0.75 & 0.69 & \textbf{0.986}\\
 \midrule
 \multicolumn{11}{l}{\emph{Woman, Serbian (5 clips, 1.9 min)}}\\
 S1 & 0.37 & 0.48 & 0.112 & \textbf{0.895} & 0.609 & 0.766 & \textbf{0.83} & 0.56 & 0.44 & 0.980\\
-+ expert & 0.40 & 0.72 & 0.110 & 0.894 & \textbf{0.744} & 0.766 & 0.82 & 0.76 & 0.44 & 0.982\\
-full & \textbf{0.66} & \textbf{0.75} & \textbf{0.072} & 0.885 & 0.743 & 0.766 & \textbf{0.83} & 0.78 & 0.63 & \textbf{0.991}\\
++ mouth expert & 0.40 & 0.72 & 0.110 & 0.894 & \textbf{0.744} & 0.766 & 0.82 & 0.76 & 0.44 & 0.982\\
+full recipe & \textbf{0.66} & \textbf{0.75} & \textbf{0.072} & 0.885 & 0.743 & 0.766 & \textbf{0.83} & 0.78 & 0.63 & \textbf{0.991}\\
 \midrule
 \multicolumn{11}{l}{\emph{Woman, English (5 clips, 6.9 min)}}\\
 S1 & 0.37 & 0.47 & 0.108 & \textbf{0.895} & 0.611 & 0.763 & 0.76 & 0.55 & 0.43 & 0.982\\
-+ expert & 0.39 & 0.71 & 0.106 & 0.894 & \textbf{0.752} & 0.763 & 0.76 & 0.77 & 0.43 & 0.984\\
-full & \textbf{0.64} & \textbf{0.72} & \textbf{0.069} & 0.885 & 0.750 & 0.763 & \textbf{0.78} & 0.78 & 0.62 & \textbf{0.992}\\
++ mouth expert & 0.39 & 0.71 & 0.106 & 0.894 & \textbf{0.752} & 0.763 & 0.76 & 0.77 & 0.43 & 0.984\\
+full recipe & \textbf{0.64} & \textbf{0.72} & \textbf{0.069} & 0.885 & 0.750 & 0.763 & \textbf{0.78} & 0.78 & 0.62 & \textbf{0.992}\\
 \midrule
 \multicolumn{11}{l}{\emph{CGI, Serbian (3 clips, 3.9 min)}}\\
 S1 & 0.44 & 0.25 & 0.146 & \textbf{0.863} & 0.512 & 0.696 & 0.62 & 0.49 & 0.43 & 0.973\\
-+ expert & 0.47 & 0.61 & 0.142 & 0.862 & 0.695 & 0.696 & 0.63 & 0.72 & 0.43 & 0.975\\
-full & \textbf{0.66} & \textbf{0.69} & \textbf{0.093} & 0.851 & \textbf{0.712} & 0.696 & \textbf{0.67} & 0.75 & 0.69 & \textbf{0.988}\\
++ mouth expert & 0.47 & 0.61 & 0.142 & 0.862 & 0.695 & 0.696 & 0.63 & 0.72 & 0.43 & 0.975\\
+full recipe & \textbf{0.66} & \textbf{0.69} & \textbf{0.093} & 0.851 & \textbf{0.712} & 0.696 & \textbf{0.67} & 0.75 & 0.69 & \textbf{0.988}\\
 \midrule
 \multicolumn{11}{l}{\emph{CGI, English (4 clips, 5.5 min)}}\\
 S1 & 0.44 & 0.27 & 0.144 & \textbf{0.866} & 0.498 & 0.707 & 0.64 & 0.49 & 0.45 & 0.975\\
-+ expert & 0.47 & 0.63 & 0.140 & 0.865 & 0.673 & 0.707 & 0.67 & 0.72 & 0.45 & 0.977\\
-full & \textbf{0.66} & \textbf{0.70} & \textbf{0.093} & 0.855 & \textbf{0.704} & 0.707 & \textbf{0.70} & 0.76 & 0.70 & \textbf{0.989}\\
++ mouth expert & 0.47 & 0.63 & 0.140 & 0.865 & 0.673 & 0.707 & 0.67 & 0.72 & 0.45 & 0.977\\
+full recipe & \textbf{0.66} & \textbf{0.70} & \textbf{0.093} & 0.855 & \textbf{0.704} & 0.707 & \textbf{0.70} & 0.76 & 0.70 & \textbf{0.989}\\
 \midrule
 \multicolumn{11}{l}{\emph{Anime, Serbian (5 clips, 3.9 min)}}\\
 S1 & 0.38 & 0.39 & 0.094 & \textbf{0.821} & 0.417 & 0.473 & 0.36 & 0.67 & 0.45 & 0.995\\
-+ expert & 0.38 & 0.48 & 0.092 & \textbf{0.820} & \textbf{0.601} & 0.473 & 0.39 & 0.94 & 0.45 & 0.995\\
-full & \textbf{0.46} & \textbf{0.49} & \textbf{0.085} & 0.820 & 0.565 & 0.473 & \textbf{0.42} & 1.03 & 0.58 & \textbf{0.998}\\
++ mouth expert & 0.38 & 0.48 & 0.092 & \textbf{0.820} & \textbf{0.601} & 0.473 & 0.39 & 0.94 & 0.45 & 0.995\\
+full recipe & \textbf{0.46} & \textbf{0.49} & \textbf{0.085} & 0.820 & 0.565 & 0.473 & \textbf{0.42} & 1.03 & 0.58 & \textbf{0.998}\\
 \midrule
 \multicolumn{11}{l}{\emph{Anime, English (5 clips, 6.9 min)}}\\
 S1 & 0.40 & 0.39 & 0.092 & \textbf{0.821} & 0.374 & 0.438 & 0.30 & 0.63 & 0.49 & 0.995\\
-+ expert & 0.40 & 0.47 & 0.090 & \textbf{0.821} & \textbf{0.583} & 0.438 & 0.28 & 0.92 & 0.49 & 0.995\\
-full & \textbf{0.47} & \textbf{0.49} & \textbf{0.084} & 0.820 & 0.542 & 0.438 & \textbf{0.36} & 1.00 & 0.64 & \textbf{0.998}\\
++ mouth expert & 0.40 & 0.47 & 0.090 & \textbf{0.821} & \textbf{0.583} & 0.438 & 0.28 & 0.92 & 0.49 & 0.995\\
+full recipe & \textbf{0.47} & \textbf{0.49} & \textbf{0.084} & 0.820 & 0.542 & 0.438 & \textbf{0.36} & 1.00 & 0.64 & \textbf{0.998}\\
 \midrule
 \multicolumn{11}{l}{\emph{Presenter M, Serbian (8 clips, 12.7 min)}}\\
 L1 & 0.76 & 0.50 & 0.025 & 0.948 & 0.672 & 0.707 & 0.37 & 0.56 & 0.65 & 0.991\\
-+ expert & \textbf{0.80} & \textbf{0.84} & 0.025 & 0.947 & 0.757 & 0.707 & 0.37 & 0.71 & 0.67 & \textbf{0.992}\\
-full & 0.64 & 0.60 & \textbf{0.024} & \textbf{0.948} & \textbf{0.779} & 0.707 & \textbf{0.41} & 0.69 & 0.64 & \textbf{0.992}\\
++ mouth expert & \textbf{0.80} & \textbf{0.84} & 0.025 & 0.947 & 0.757 & 0.707 & 0.37 & 0.71 & 0.67 & \textbf{0.992}\\
++ decoder on hybrid latents & 0.64 & 0.60 & \textbf{0.024} & \textbf{0.948} & \textbf{0.779} & 0.707 & \textbf{0.41} & 0.69 & 0.64 & \textbf{0.992}\\
 \midrule
 \multicolumn{11}{l}{\emph{Presenter M, English (7 clips, 8.7 min)}}\\
 L1 & 0.79 & 0.50 & 0.022 & 0.951 & 0.677 & 0.706 & 0.43 & 0.53 & 0.63 & 0.992\\
-+ expert & \textbf{0.83} & \textbf{0.84} & 0.022 & 0.950 & 0.761 & 0.706 & 0.44 & 0.68 & 0.65 & \textbf{0.993}\\
-full & 0.66 & 0.60 & \textbf{0.021} & \textbf{0.952} & \textbf{0.785} & 0.706 & \textbf{0.49} & 0.67 & 0.62 & \textbf{0.993}\\
++ mouth expert & \textbf{0.83} & \textbf{0.84} & 0.022 & 0.950 & 0.761 & 0.706 & 0.44 & 0.68 & 0.65 & \textbf{0.993}\\
++ decoder on hybrid latents & 0.66 & 0.60 & \textbf{0.021} & \textbf{0.952} & \textbf{0.785} & 0.706 & \textbf{0.49} & 0.67 & 0.62 & \textbf{0.993}\\
 \midrule
 \multicolumn{11}{l}{\emph{Presenter F, Serbian (9 clips, 11.7 min)}}\\
 L1 & 0.82 & 0.49 & 0.041 & \textbf{0.920} & 0.649 & 0.705 & 0.31 & 0.51 & 0.56 & 0.992\\
-+ expert & \textbf{0.84} & \textbf{0.78} & 0.041 & 0.920 & 0.731 & 0.705 & 0.33 & 0.69 & 0.59 & \textbf{0.992}\\
-full & 0.70 & 0.60 & \textbf{0.040} & \textbf{0.921} & \textbf{0.757} & 0.705 & \textbf{0.35} & 0.68 & 0.58 & \textbf{0.993}\\
++ mouth expert & \textbf{0.84} & \textbf{0.78} & 0.041 & 0.920 & 0.731 & 0.705 & 0.33 & 0.69 & 0.59 & \textbf{0.992}\\
++ decoder on hybrid latents & 0.70 & 0.60 & \textbf{0.040} & \textbf{0.921} & \textbf{0.757} & 0.705 & \textbf{0.35} & 0.68 & 0.58 & \textbf{0.993}\\
 \midrule
 \multicolumn{11}{l}{\emph{Presenter F, English (9 clips, 8.7 min)}}\\
 L1 & 0.76 & 0.46 & 0.026 & \textbf{0.927} & 0.659 & 0.704 & 0.44 & 0.52 & 0.50 & 0.993\\
-+ expert & \textbf{0.77} & \textbf{0.71} & 0.026 & 0.927 & 0.755 & 0.704 & 0.43 & 0.70 & 0.52 & \textbf{0.993}\\
-full & 0.64 & 0.55 & \textbf{0.025} & \textbf{0.928} & \textbf{0.784} & 0.704 & \textbf{0.48} & 0.71 & 0.52 & \textbf{0.994}\\
++ mouth expert & \textbf{0.77} & \textbf{0.71} & 0.026 & 0.927 & 0.755 & 0.704 & 0.43 & 0.70 & 0.52 & \textbf{0.993}\\
++ decoder on hybrid latents & 0.64 & 0.55 & \textbf{0.025} & \textbf{0.928} & \textbf{0.784} & 0.704 & \textbf{0.48} & 0.71 & 0.52 & \textbf{0.994}\\
 \bottomrule\end{tabular}\end{table*}

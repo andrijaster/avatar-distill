@@ -92,7 +92,7 @@ for c in CH4:
     t = get(f, "S1", c)
     full = get(f, "REC", c)
     rows = [("AE (teacher through AE)", get(f, "AE", c), "AE"), ("S1: stabilised L1", t, ""),
-            ("+ mouth expert", get(f, "S1M", c), ""), ("+ ref.\\ decoder, DINOv3 D (full)", full, "")]
+            ("+ mouth expert", get(f, "S1M", c), ""), ("+ reference decoder (full recipe)", full, "")]
     st = (t or {}).get("sync_teacher")
     groups.append((f"{NAME[c]} (teacher Sync {fmt(st, 3)})", rows))
 avg = {}
@@ -108,7 +108,7 @@ write("main.tex", r"""\begin{table*}[t]\centering\small\setlength{\tabcolsep}{3.
 detail of the head / mouth box relative to the teacher (1 = teacher). FID on whole frames, FD$_\text{DINO}$ on the
 head box. Sync: SyncNet confidence (teacher value in the group title). Lip-r: correlation of mouth opening with
 the teacher. Dyn: mouth motion relative to the teacher. ID: DINOv3 cosine similarity to the teacher. Keep: detail
-in the last third of a clip relative to the first. Best of the student rows in bold.}\label{tab:main}
+in the last third of a clip relative to the first. Best student row in bold.}\label{tab:main}
 \resizebox{\textwidth}{!}{\begin{tabular}{l""" + "c" * len(cols) + r"""}\toprule
 Model & """ + head(cols) + r"""\\\midrule
 """ + table(cols, groups) + r"""
@@ -126,8 +126,8 @@ for c, un in (("covek", "newroot_covek/results/paper/covek_unal.json"), ("anime"
         rows.append(("per-character L1, stabilised (Lanczos)", get(f"stab2_{c}/results/paper/{c}.json", "S1", c), ""))
     groups.append((NAME[c], rows))
 rows = [(f"joint L1 ({NAME[c]})", get("newroot/results/paper/joint.json", "L1joint", c), "") for c in ("zena", "cgi")]
-write("stab.tex", r"""\begin{table}[t]\centering\small\setlength{\tabcolsep}{2.6pt}
-\caption{L1 step models on raw and on stabilised frames (no mouth expert, autoencoder decoder).}\label{tab:stab}
+write("stab.tex", r"""\begin{table}[tb]\centering\small\setlength{\tabcolsep}{2.6pt}
+\caption{L1 step models on raw and on stabilised frames (autoencoder decoder, no mouth expert).}\label{tab:stab}
 \resizebox{\columnwidth}{!}{\begin{tabular}{l""" + "c" * len(cols_s) + r"""}\toprule
 Model & """ + head(cols_s) + r"""\\\midrule
 """ + table(cols_s, groups) + r"""
@@ -138,7 +138,7 @@ cols_d = [("sharp_face", "Sharp$_f$", 2, 1), ("sharp_mouth", "Sharp$_m$", 2, 1),
           ("fd_dino", "FD$_\\text{DINO}$", 2, -1), ("lpips", "LPIPS", 3, -1), ("sync", "Sync", 3, 1),
           ("flicker_eyes", "Flick.", 2, 0)]
 f1, f2, f0 = "stab_covek/results/paper/covek_dec1.json", "stab_covek/results/paper/covek_dec2.json", "stab_covek/results/paper/covek.json"
-dec = [("No decoder fine-tuning", [("S1 (AE decoder)", get(f0, "S1", "covek"), ""), ("+ expert (AE decoder)", get(f0, "S1M", "covek"), "")]),
+dec = [("No decoder fine-tuning", [("S1 (AE decoder)", get(f0, "S1", "covek"), ""), ("+ mouth expert (AE decoder)", get(f0, "S1M", "covek"), "")]),
        ("Decoder on L1 latents (3 h)", [("RR: + reference image", get(f1, "RR", "covek"), ""),
                                          ("RRG: + PatchGAN 0.1", get(f1, "RRG", "covek"), "")]),
        ("Decoder on hybrid latents, staged", [("RR3 ($+$2.5 h)", get(f1, "RR3", "covek"), ""),
@@ -150,16 +150,16 @@ dec = [("No decoder fine-tuning", [("S1 (AE decoder)", get(f0, "S1", "covek"), "
                                               ("DS3: DINOv3-S 0.3/0.15 ($+$3 h)", get(f2, "DS3", "covek"), ""),
                                               ("DB3: DINOv3-B 0.3/0.15 ($+$3 h)", get(f2, "DB3", "covek"), ""),
                                               ("DB3 + temporal loss ($+$2 h)", get(f0, "TT", "covek"), ""),
-                                              ("MD: DINOv3 in the expert, DB3 decoder", get(f2, "MD", "covek"), "")]),
+                                              ("MD: DINOv3 in the mouth expert, DB3 decoder", get(f2, "MD", "covek"), "")]),
        ("One stage (4 h from the AE)", [("REC: DB3 settings", get(f0, "REC", "covek"), "")])]
-write("dec.tex", r"""\begin{table}[t]\centering\small\setlength{\tabcolsep}{2.2pt}
-\caption{Decoder ablation on the Man (same L1 model; mouth expert from RR3 on). Staged rows continue from the row
+write("dec.tex", r"""\begin{table*}[t]\centering\small\setlength{\tabcolsep}{6pt}
+\caption{Decoder ablation on the Man (same S1; mouth expert from RR3 on). Staged rows continue from the row
 above them (RR3 from RR, RRG3 from RRG, G3U/GQ3 from RRG3, D* from G3U). Weights: head / mouth discriminator.
-Flick.: eye-box temporal energy relative to the teacher.}\label{tab:dec}
-\resizebox{\columnwidth}{!}{\begin{tabular}{l""" + "c" * len(cols_d) + r"""}\toprule
+Flick.: second temporal difference in the eye box relative to the teacher.}\label{tab:dec}
+\begin{tabular}{l""" + "c" * len(cols_d) + r"""}\toprule
 Decoder & """ + head(cols_d) + r"""\\\midrule
 """ + table(cols_d, dec) + r"""
-\bottomrule\end{tabular}}\end{table}""")
+\bottomrule\end{tabular}\end{table*}""")
 
 # ------------------------------------------------------------------ interpolation
 interp = {"bilinear": (0.628, 0.478, 42.83), "bicubic": (0.894, 0.858, 50.31), "Lanczos": (0.947, 0.929, 53.42)}
@@ -182,6 +182,15 @@ their real head tracks: detail kept after aligning, after aligning and moving ba
 Interpolation & Aligned & Round trip & PSNR (dB)\\\midrule
 """ + "\n".join(rows) + extra + r"""
 \bottomrule\end{tabular}\end{table}""")
+
+# sentence for the interpolation paragraph: states which warps the reported models were trained with
+if V2:
+    note = (r"\Cref{tab:main} reports models trained on Lanczos-aligned frames; the lower block of \cref{tab:interp} "
+            r"compares them with the same recipe on bilinearly aligned frames, which the ablations in "
+            r"\cref{tab:stab,tab:dec} use.")
+else:
+    note = r"The models reported in \cref{tab:main,tab:stab,tab:dec} were trained with bilinear warps."
+write("warp_note.tex", note)
 
 # ------------------------------------------------------------------ regions
 reg = {"covek": (0.67, 0.74, 0.83), "zena": (0.81, 0.67, 0.83), "cgi": (0.74, 0.67, 0.96), "anime": (0.37, 0.57, 0.91)}
@@ -219,7 +228,7 @@ write("speed.tex", r"""\begin{table}[t]\centering\small\setlength{\tabcolsep}{3p
 \begin{tabular}{lr}\toprule
 Component & Parameters\\\midrule
 Whisper-tiny encoder (audio) & 7.7\,M\\
-Step model (L1) & 6.6\,M\\
+Step model (S1) & 6.6\,M\\
 Mouth expert & 6.6\,M\\
 Decoder (+ reference branch) & 0.62\,M + 0.02\,M\\
 \midrule
@@ -254,7 +263,7 @@ lines = []
 for c in CH4:
     for lang, ln in (("sr", "Serbian"), ("en", "English")):
         rows = []
-        for lab, nm in (("S1", "S1"), ("S1M", "+ expert"), ("REC", "full")):
+        for lab, nm in (("S1", "S1"), ("S1M", "+ mouth expert"), ("REC", "full recipe")):
             m = by_lang(MAIN[c], lab, c).get(lang)
             rows.append((nm, m, ""))
         info = by_lang(MAIN[c], "S1", c).get(lang, {})
@@ -262,12 +271,12 @@ for c in CH4:
 for c in ("rastko", "milica"):
     for lang, ln in (("sr", "Serbian"), ("en", "English")):
         rows = [(nm, by_lang("results/paper/mr.json", lab, c).get(lang), "") for lab, nm in
-                (("L1", "L1"), ("L1M", "+ expert"), ("FINAL", "full"))]
+                (("L1", "L1"), ("L1M", "+ mouth expert"), ("FINAL", "+ decoder on hybrid latents"))]
         info = by_lang("results/paper/mr.json", "L1", c).get(lang, {})
         lines.append((f"{NAME[c]}, {ln} ({info.get('n', 0)} clips, {info.get('sec', 0) / 60:.1f} min)", rows))
-write("lang.tex", r"""\begin{table*}[p]\centering\small\setlength{\tabcolsep}{4pt}
+write("lang.tex", r"""\begin{table*}[tp]\centering\small\setlength{\tabcolsep}{4pt}
 \caption{Results per language (all validation clips of each character and language). Sync$_T$: the teacher's
-own SyncNet confidence on the same clips.}\label{tab:lang}
+own SyncNet confidence on the same clips. The presenters use the earlier recipe of \cref{tab:mr}.}\label{tab:lang}
 \begin{tabular}{l""" + "c" * len(cols_l) + r"""}\toprule
 Model & """ + head(cols_l) + r"""\\\midrule
 """ + table(cols_l, lines) + r"""
@@ -277,17 +286,72 @@ Model & """ + head(cols_l) + r"""\\\midrule
 cols_v = [("sharp_face", "Sharp$_f$"), ("sharp_mouth", "Sharp$_m$"), ("lpips", "LPIPS"), ("sync", "Sync"), ("lip_r", "Lip-r")]
 rows = []
 for c in CH4:
-    for lab, nm in (("S1", "S1"), ("S1M", "+ expert"), ("REC", "full")):
+    for lab, nm in (("S1", "S1"), ("S1M", "+ mouth expert"), ("REC", "full recipe")):
         cl = [x for x in load(MAIN[c]).get(lab, {}).get("clips", {}).values()]
         if not cl:
             continue
         cells = [f"{np.mean([x[k] for x in cl]):.3f} $\\pm$ {np.std([x[k] for x in cl]):.3f}" for k, _ in cols_v]
         rows.append(f"{NAME[c]} & {nm} & {len(cl)} & " + " & ".join(cells) + "\\\\")
     rows.append("\\midrule")
-write("spread.tex", r"""\begin{table*}[t]\centering\small\setlength{\tabcolsep}{4pt}
+write("spread.tex", r"""\begin{table*}[tp]\centering\small\setlength{\tabcolsep}{4pt}
 \caption{Mean $\pm$ standard deviation over validation clips (unweighted).}\label{tab:spread}
 \begin{tabular}{llc""" + "c" * len(cols_v) + r"""}\toprule
 Character & Model & Clips & """ + " & ".join(h for _, h in cols_v) + r"""\\\midrule
 """ + "\n".join(rows[:-1]) + r"""
 \bottomrule\end{tabular}\end{table*}""")
 print("appendix tables written")
+
+# ------------------------------------------------------------------ open-source baselines (only when evaluated)
+# data/baselines/baselines_<char>.json : eval_paper.py output on the 2 evaluation clips per character with the
+#   labels "Ours" and one label per method; data/baselines/timing_<Label>.json : clip id -> generation seconds.
+BKIND = {"Ours": "audio + still image", "MuseTalk": "audio + real video", "LatentSync": "audio + real video",
+         "Wav2Lip": "audio + real video", "Ditto": "audio + still image", "SadTalker": "audio + still image"}
+BCITE = {"MuseTalk": "musetalk", "LatentSync": "latentsync", "Wav2Lip": "wav2lip", "Ditto": "ditto",
+         "SadTalker": "sadtalker"}
+bfiles = {c: f"baselines/baselines_{c}.json" for c in CH4}
+blabels = [l for l in ["Ours"] + list(BCITE) if all(get(bfiles[c], l, c) for c in CH4)]
+if len(blabels) > 1:
+    def b_rtf(lab, c):
+        cl = load(bfiles[c])[lab]["clips"]
+        tm = load(f"baselines/timing_{lab}.json")
+        if lab == "Ours" or not tm:
+            v = [x.get("rtf") for x in cl.values()]
+            return float(np.mean(v)) if all(x is not None for x in v) else None
+        ids = [i for i in cl if i in tm]
+        return sum(tm[i] for i in ids) / sum(cl[i]["frames"] / 20 for i in ids) if ids else None
+
+    cols_b = [c for c in cols if c[0] != "sharp_keep"] + [("rtf", "RTF", 2, -1)]
+
+    def b_rows(chars):
+        rows = []
+        for lab in blabels:
+            ms = [dict(get(bfiles[c], lab, c), rtf=b_rtf(lab, c)) for c in chars]
+            m = {k: float(np.mean([x[k] for x in ms])) for k, _, _, _ in cols_b if all(x.get(k) is not None for x in ms)}
+            nm = "Ours (full recipe)" if lab == "Ours" else f"{lab}~\\cite{{{BCITE[lab]}}}"
+            rows.append((f"{nm} & {BKIND[lab]}", m, ""))
+        return rows
+
+    hd = "Method & Input & " + head(cols_b)
+    write("baselines.tex", r"""\begin{table*}[t]\centering\small\setlength{\tabcolsep}{3.2pt}
+\caption{Comparison with open-source methods on two held-out clips per character (one Serbian, one English), mean
+over the four characters, same evaluation protocol and metrics as \cref{tab:main}. RTF: generation time on one
+H200 divided by clip duration, excluding model loading. Dubbing methods (input: audio + real video) receive a
+teacher video of the same character and repaint only its mouth region, so everything outside the mouth is copied
+teacher footage and the whole-frame measures (FID, PSNR, SSIM, LPIPS, Sharp$_f$, ID) favour them by construction;
+Sharp$_m$, Sync, Lip-r, Dyn and RTF are the comparable columns. Our model generates the full frame from audio.
+Best in bold.}\label{tab:baselines}
+\resizebox{\textwidth}{!}{\begin{tabular}{ll""" + "c" * len(cols_b) + r"""}\toprule
+""" + hd + r"""\\\midrule
+""" + table(cols_b, [(None, b_rows(CH4))]) + r"""
+\bottomrule\end{tabular}}\end{table*}""")
+    write("baselines_char.tex", r"""\begin{table*}[tp]\centering\small\setlength{\tabcolsep}{3.2pt}
+\caption{Comparison with open-source methods per character (two held-out clips each); columns as in
+\cref{tab:baselines}.}\label{tab:baselines_char}
+\resizebox{\textwidth}{!}{\begin{tabular}{ll""" + "c" * len(cols_b) + r"""}\toprule
+""" + hd + r"""\\\midrule
+""" + table(cols_b, [(NAME[c], b_rows([c])) for c in CH4]).replace(
+        f"\\multicolumn{{{len(cols_b) + 1}}}", f"\\multicolumn{{{len(cols_b) + 2}}}") + r"""
+\bottomrule\end{tabular}}\end{table*}""")
+    print("baseline tables written:", blabels)
+else:
+    print("baseline tables skipped: no data/baselines/baselines_<char>.json yet")

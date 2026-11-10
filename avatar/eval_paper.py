@@ -49,6 +49,18 @@ def read_video(path):
     return np.stack(out)
 
 
+def read_ext(path, n):
+    """Another method's output video -> [n,H,W,3] RGB at 20 fps and 416x720 (ffmpeg resample; padded by repeating
+    the last frame if shorter)."""
+    import subprocess
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-vf", "fps=20,scale=416:720:flags=lanczos",
+                          "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True, check=True).stdout
+    fr = np.frombuffer(raw, np.uint8).reshape(-1, 720, 416, 3)
+    if len(fr) < n:
+        fr = np.concatenate([fr, np.repeat(fr[-1:], n - len(fr), 0)])
+    return np.ascontiguousarray(fr[:n])
+
+
 def lap(a):
     return cv2.Laplacian(cv2.cvtColor(np.ascontiguousarray(a), cv2.COLOR_RGB2GRAY), cv2.CV_64F).var()
 
@@ -181,18 +193,22 @@ def main():
     ap.add_argument("--retrack", action="store_true")
     ap.add_argument("--ae-ceiling", default="", help="autoencoder checkpoint: add an 'AE' row (teacher through the AE)")
     ap.add_argument("--max-clips", type=int, default=0, help="per character (0 = all validation clips)")
+    ap.add_argument("--clips", default="", help="only these clip ids (comma list)")
     a = ap.parse_args()
     dev = "cuda"
     out = RESULTS / "paper"
     out.mkdir(parents=True, exist_ok=True)
     meters = Meters(dev)
-    rel = lambda s: "|".join("+".join(",".join(str(ROOT / q) if not q.startswith("/") and q else q
+    rel = lambda s: s if s.startswith("ext:") else "|".join("+".join(",".join(str(ROOT / q) if not q.startswith("/") and q else q
                                                for q in part.split(",")) for part in seg.split("+"))
                              for seg in s.split("|"))
     specs = [(lab, rel(sp)) for lab, sp in (x.split("=", 1) for x in a.spec)]
     if a.ae_ceiling:
         specs.append(("AE", "AE"))
     vs = [v for v in videos("val") if v["character"] in CHARS]
+    if a.clips:
+        keep = set(a.clips.split(","))
+        vs = [v for v in vs if v["id"] in keep]
     if a.max_clips:
         vs = [v for ch in CHARS for v in [w for w in vs if w["character"] == ch][:a.max_clips]]
     res = {lab: dict(clips={}, chars={}) for lab, _ in specs}
@@ -212,14 +228,23 @@ def main():
             T = read_video(frames_path(v))
         for lab, sp in specs:
             t0 = time.perf_counter()
-            if sp == "AE":
+            if sp.startswith("ext:"):                   # another method's videos: <dir>/<clip id>.mp4 (+ timing.json)
+                from pathlib import Path as _P
+                d = _P(sp[4:].split("|")[0].replace(str(ROOT) + "/", "", 1)) if not sp[4:].startswith("/") else _P(sp[4:])
+                O = read_ext(d / f"{v['id']}.mp4", len(T))
+                tj = d / "timing.json"
+                tm = json.loads(tj.read_text()).get(v["id"]) if tj.exists() else None
+                rtf_ext = (tm / (len(pcm) / SR)) if tm else float("nan")
+            elif sp == "AE":
                 O = ae_recon(ROOT / a.ae_ceiling, read_video(frames_path(v)), dev, ci)
             else:
                 if lab not in avs:
                     avs[lab] = Avatar(sp, str(MODELS / "ae_gan.pt"))
                 O = avs[lab](pcm, ci)
             rtf = (time.perf_counter() - t0) / (len(pcm) / SR)
-            if a.retrack:
+            if sp.startswith("ext:"):
+                rtf = rtf_ext
+            elif a.retrack:
                 O = retrack(O, trk)
             m, fs = clip_metrics(T, O, ch, meters, judge, pcm)
             m["rtf"] = rtf
