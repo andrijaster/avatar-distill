@@ -10,6 +10,8 @@
 \usepackage{xcolor}
 \usepackage[numbers,sort&compress]{natbib}
 \usepackage{subcaption}
+\usepackage[breakable]{tcolorbox}
+\usepackage{enumitem}
 \usepackage[hidelinks]{hyperref}
 \usepackage[capitalise,nameinlink]{cleveref}
 \newcommand{\best}[1]{\textbf{#1}}
@@ -221,7 +223,7 @@ character L1 step model 6\,h, mouth expert 12 GPU-h (3 GPUs $\times$ 4\,h), deco
 with an earlier version of the recipe (no stabilisation, decoder fine-tuned without reference image and
 discriminator), which we report as a baseline in \cref{tab:mr}.
 
-\paragraph{Evaluation protocol.} Every validation clip is generated free-running from its audio only, starting from
+\paragraph{Evaluation protocol.}\label{sec:protocol} Every validation clip is generated free-running from its audio only, starting from
 the canonical latent, and moved back along the clip's own head track. Student and teacher are therefore registered
 in head position, while mouth, eyes and expression are the student's own. We report, against the teacher:
 PSNR, SSIM~\cite{ssim} and LPIPS (AlexNet)~\cite{lpips} on every 4th frame; FID~\cite{fid} (Inception) on whole frames
@@ -326,4 +328,8 @@ pipeline, from teacher renders to a deployable model, runs end to end without ma
 \bibliographystyle{abbrvnat}
 \bibliography{references}
 }
+
+\clearpage
+\appendix
+\input{appendix}
 \end{document}

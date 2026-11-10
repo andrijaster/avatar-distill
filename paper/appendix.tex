@@ -1,0 +1,210 @@
+% Appendix: algorithms, hyper-parameters, further comparisons and figures
+\newtcolorbox{algobox}[1]{colback=white,colframe=black!60,boxrule=0.5pt,arc=1pt,left=4pt,right=4pt,top=2pt,bottom=2pt,
+  fonttitle=\bfseries\small,title={#1},breakable}
+\newcommand{\kw}[1]{\textbf{#1}}
+\newcommand{\cm}[1]{\hfill{\color{black!55}\textit{#1}}}
+
+\section{Algorithms}
+\label{app:algo}
+Algorithm~1 is the complete training recipe as run by \texttt{scripts/pipeline.sh}; Algorithms~2--5
+detail head stabilisation, the automatic regions, one training step of the decoder and live inference.
+Hyper-parameters are listed in \cref{tab:hyper}; they are the same for every character.
+
+\begin{algobox}{Algorithm 1: Training recipe (one data set of characters $\mathcal{C}$)}
+\small
+\kw{Input:} teacher clips $\{(V_i, a_i, c_i, \ell_i)\}$ (video, 16\,kHz audio, character, language)\\
+\kw{Output:} per character $c$: step model $S_c$, mouth expert $M_c$, decoder $D_c$, head tracks $\mathcal{T}_c$
+\begin{enumerate}[leftmargin=1.6em,itemsep=0pt,topsep=2pt,label=\arabic*:]
+\item Re-encode every $V_i$ to 20\,fps, $416\times720$; hold out every 25th clip per (character, language). \cm{prep}
+\item Find eye, mouth and head boxes of every $c$ (Algorithm~3). \cm{regions}
+\item Train the keyframe autoencoder $(E, D^{0})$ on frames of all characters: $\hat x_{4j+p}=D^0(E(x_{4j}),E(x_{4j+4}),p)$,
+      loss $\lVert\hat x-x\rVert_1+0.5\,\mathrm{LPIPS}+10^{-4}\mathrm{KL}$. \cm{ae, 6 h}
+\item Whisper-tiny features $f_j\in\mathbb{R}^{40\times384}$ of every latent $j$ (window $[0.2j-1.4, 0.2j+0.6]$\,s, last 40 frames). \cm{audio}
+\item Train SyncNet on teacher mouth crops (5 frames) vs.\ audio (450\,ms), contrastive. \cm{syncnet, 3 h}
+\item \kw{for} $c\in\mathcal{C}$: estimate head tracks $\mathcal{T}_c$ and aligned clips $\tilde V_i$ (Algorithm~2). \cm{stab}
+\item Latents $z^{(i)}_j=E(\tilde x^{(i)}_{4j})$; per-channel statistics; canonical latent $\bar z_c$ = mean of first latents of $c$. \cm{latents}
+\item \kw{for} $c\in\mathcal{C}$ \kw{(in parallel)}:
+  \begin{enumerate}[leftmargin=1.4em,itemsep=0pt,topsep=0pt,label=\alph*:]
+  \item \kw{S1.} Train $S_c$: history $h=z_{j-8:j}$ (+ $\mathcal{N}(0,0.05^2)$), unroll 4 own predictions
+        $\hat z_{j+k}=\hat z_{j+k-1}+S_c(h,f_{j+k},c)$, loss $\sum_k\lVert(\hat z_{j+k}-z_{j+k})\odot w\rVert_1$ (mouth rows $\times4$);
+        keep the checkpoint with the lowest 30\,s free-running validation error. \cm{6 h}
+  \item \kw{M.} $M_c\leftarrow S_c$ + AR(1) noise input; unroll 3 steps, decode with frozen $D^0$, loss: latent L1 + 0.5 pixel L1
+        (mouth $\times6$) + LPIPS (frame, $2\times$ mouth) + 0.1 SyncNet + 0.05 PatchGAN (frame, eyes, mouth). \cm{12 GPU-h}
+  \item \kw{D.} $D_c\leftarrow D^0$ + reference branch ($\mathrm{ref}_c$ = still image); train with Algorithm~4. \cm{4 h}
+  \end{enumerate}
+\item Render and evaluate every validation clip (\cref{sec:protocol}). \cm{eval}
+\end{enumerate}
+\end{algobox}
+
+\begin{algobox}{Algorithm 2: Head stabilisation of one clip}
+\small
+\kw{Input:} frames $x_1..x_n$ of character $c$; reference $r_c$ = mean of the first frames of 24 training clips of $c$; head box $H_c$\\
+\kw{Output:} track $W_1..W_n$ (Euclidean $2\times3$), aligned frames $\tilde x_1..\tilde x_n$
+\begin{enumerate}[leftmargin=1.6em,itemsep=0pt,topsep=2pt,label=\arabic*:]
+\item $W\leftarrow I$; template $g_r$ = Gaussian-blurred ($\sigma{=}1$) grey $r_c$ at half resolution.
+\item \kw{for} $t=1..n$: $W'\leftarrow\mathrm{ECC}_\text{Euclidean}(g_r, \mathrm{grey}_{1/2}(x_t);\ \text{init }W,\ \text{mask }H_c,\ 40\text{ it.})$;
+      accept $W'$ if $|$translation$|<60$\,px (half resolution) and $|\theta|<0.25$\,rad (else keep $W$); store $(t_x, t_y, \theta)_t$ at full resolution.
+\item Smooth $(t_x,t_y,\theta)$ over time with a Gaussian ($\sigma=1.5$ frames); $W_t\leftarrow$ transform of the smoothed parameters.
+\item $\tilde x_t\leftarrow\mathrm{warp}^{-1}(x_t, W_t)$ with Lanczos interpolation, border replicated.
+\end{enumerate}
+\kw{Inference:} the student's frame $y_t$ is shown as $\mathrm{warp}(y_t, W_{t\bmod n'})$ along any track of $c$ (Lanczos).
+\end{algobox}
+
+\begin{algobox}{Algorithm 3: Automatic regions of character $c$}
+\small
+\begin{enumerate}[leftmargin=1.6em,itemsep=0pt,topsep=2pt,label=\arabic*:]
+\item $E\leftarrow$ mean over $\le$400 frames of 24 training clips of $|g_t-g_{t-2}|$ (grey), Gaussian-smoothed ($\sigma=6$\,px).
+\item Mouth centre $(m_y,m_x)\leftarrow\arg\max E$ in the central region (rows 25--80\,\%, columns 25--75\,\%).
+\item Eye row $e_y\leftarrow\arg\max_y\max_x E$ in the band 60--230\,px above $m_y$; $e_x$ = centre of the columns above half of that row's maximum.
+\item Boxes of fixed size (latent cells): mouth $10\times19$ and loss box $8\times15$ at $(m_y,m_x)$; eyes $12\times28$ at $(e_y,e_x)$;
+      head $38\times44$ ending 4 cells below the mouth box; hybrid mask = mouth box grown by 2 cells (4 below).
+\end{enumerate}
+\end{algobox}
+
+\begin{algobox}{Algorithm 4: One training step of the reference decoder $D_c$}
+\small
+\kw{Given:} frozen $S_c, M_c$; trainable $D_c$ (with $\mathrm{ref}_c$); frozen DINOv3-B $\phi$; trainable heads $\{h^{\text{head}}_l\},\{h^{\text{mouth}}_l\}$, $l\in\{3,6,9,12\}$
+\begin{enumerate}[leftmargin=1.6em,itemsep=0pt,topsep=2pt,label=\arabic*:]
+\item Sample a window: true latents $z_{j-8..j+3}$, features $f_{j..j+2}$, phases $p_k\in\{0..3\}$, teacher frames $x_k$ and $x_k^{+}$ (next frame).
+\item With prob.\ 0.25 use the true latents; else roll out the hybrid from the true history:
+      $\hat z_{k}=S_c(h)$, drawn latent $\check z_k=\hat z_k + m_c\odot(M_c(h)-\hat z_k)$, $h\leftarrow[h_{2:}, \hat z_k]$.
+\item $y_k=D_c(\check z_{k-1},\check z_k,p_k;\mathrm{ref}_c)$; $y_k^{+}$ = the decoded next frame (next phase or next latent pair).
+\item $\mathcal{L}_\text{rec}=\lVert(y-x)\odot w\rVert_1+\mathrm{LPIPS}(y,x)+\mathrm{LPIPS}(\uparrow_2\!\mathrm{mouth}(y),\uparrow_2\!\mathrm{mouth}(x))$ \quad ($w$: eyes 3, mouth 4)
+\item $\mathcal{L}_\text{temp}=\lVert((y^{+}-y)-(x^{+}-x))\odot w\rVert_1$
+\item $d^{\text{head}}(u)=\big[h^{\text{head}}_l(\phi_l(\mathrm{aug}(u)))\big]_l$ on the head box, $d^{\text{mouth}}$ likewise on the $2\times$ mouth box.
+\item Generator (after 1000 steps): $\mathcal{L}_G=\mathcal{L}_\text{rec}+2\,\mathcal{L}_\text{temp}-0.3\,\overline{d^{\text{head}}(y)}-0.15\,\overline{d^{\text{mouth}}(y)}$; Adam step on $D_c$.
+\item Discriminator heads (after 200 steps): hinge $\sum_{d}\overline{\max(0,1-d(x))}+\overline{\max(0,1+d(\mathrm{sg}(y)))}$; Adam step on the heads.
+\end{enumerate}
+\end{algobox}
+
+\begin{algobox}{Algorithm 5: Live inference}
+\small
+\kw{Input:} audio stream; character $c$; track $\mathcal{T}_c$. \kw{State:} history $h\leftarrow[\bar z_c]^8$, expert noise $\epsilon\leftarrow\mathcal{N}(0,I)$
+\begin{enumerate}[leftmargin=1.6em,itemsep=0pt,topsep=2pt,label=\arabic*:]
+\item \kw{every 200\,ms} (latent $j$, once audio up to $0.2j+0.6$\,s is available):
+\item \quad $f_j\leftarrow$ Whisper-tiny on the last 2\,s; $\hat z_j\leftarrow S_c(h,f_j,c)$; $\epsilon\leftarrow0.9\epsilon+0.436\,\mathcal{N}(0,I)$
+\item \quad $\check z_j\leftarrow\hat z_j+m_c\odot(M_c(h,f_j,c,\epsilon)-\hat z_j)$; $h\leftarrow[h_{2:},\hat z_j]$ \cm{expert never enters $h$}
+\item \quad output frames $\mathrm{warp}\big(D_c(\check z_{j-1},\check z_j,p;\mathrm{ref}_c), W_{4(j-1)+p}\big)$, $p=0..3$
+\end{enumerate}
+\end{algobox}
+
+\begin{table*}[t]\centering\small
+\caption{All hyper-parameters (identical for every character).}\label{tab:hyper}
+\begin{tabular}{lll}\toprule
+Stage & Setting & Value\\\midrule
+Data & frames / latent grid / keyframes & $416\times720$, 20 fps / $16\times90\times52$ / every 4th frame\\
+Autoencoder & time, batch, lr, losses & 6 h, 16, $3\cdot10^{-4}$, L1 + 0.5 LPIPS + $10^{-4}$ KL\\
+Audio & encoder, window, look-ahead, tokens & Whisper-tiny, 2 s, 0.6 s, $40\times384$\\
+SyncNet & video / audio window, time & 5 frames (250 ms) / 450 ms, 3 h, batch 64, lr $3\cdot10^{-4}$\\
+Step model (S1) & widths, history, params & 96/144/192, 8 latents (1.6 s), 6.6 M\\
+ & time, batch, lr & 6 h, 32, $3\cdot10^{-4}$ (1k warm-up, cosine to 5\,\%)\\
+ & unroll, history noise, mouth weight & 4, 0.05, $\times4$; best of 30-s free-running validation (every 20 min)\\
+Stabilisation & ECC & Euclidean, half resolution, 40 it., $\epsilon=10^{-4}$, head-box mask, init.\ from previous frame\\
+ & rejection, smoothing, warps & 60 px / 0.25 rad, Gaussian $\sigma=1.5$ frames, Lanczos (both directions)\\
+Mouth expert (M) & init, noise, unroll & from S1, 64-d AR(1) ($\rho=0.9$), 3 steps through the frozen decoder\\
+ & time, batch, lr & 3 GPUs $\times$ 4 h, 8 per GPU, $4\cdot10^{-5}$ (cosine to 10\,\%)\\
+ & losses & latent L1 + 0.5 pixel L1 (eyes $\times3$, mouth $\times6$) + LPIPS + LPIPS$_{2\times\text{mouth}}$ + 0.1 sync\\
+ & discriminators & PatchGAN frame 0.05, eyes 0.05, mouth 0.05 (half res.); 1k-step D warm-up\\
+Hybrid & mask & mouth box +2 cells, box filter 5 cells (feathered)\\
+Decoder (D) & init, reference branch & AE decoder (0.62 M) + still-image branch (20 k, zero-init) at $1/4$, $1/2$, 1\\
+ & time, batch, lr, unroll & 4 h, 8, $5\cdot10^{-5}$ (cosine to 10\,\%), 3 steps, 25\,\% true latents\\
+ & reconstruction & L1 (eyes $\times3$, mouth $\times4$) + LPIPS + LPIPS$_{2\times\text{mouth}}$\\
+ & discriminators & DINOv3 ViT-B/16 frozen, layers 3/6/9/12, heads $1{\times}1$-$3{\times}3$-$1{\times}1$ (256, SN), hinge\\
+ & & head box $304\times352$: 0.3; $2\times$ mouth box: 0.15; D lr $2\cdot10^{-4}$, from step 200; G from step 1000\\
+ & augmentation & DiffAugment: brightness $\pm0.1$, saturation and contrast $\times[0.75,1.25]$, translation $\pm1/8$\\
+ & temporal loss & weight 2, consecutive frames, same region weights\\
+\bottomrule\end{tabular}\end{table*}
+
+\section{Further quantitative comparisons}
+\label{app:quant}
+\Cref{tab:lang} splits the results by language: both languages behave the same way, and the student's SyncNet
+confidence tracks the teacher's in each language. \Cref{tab:spread} gives the spread over clips: differences between
+the stages are large compared with the variation between clips.
+
+\input{tables/lang.tex}
+\input{tables/spread.tex}
+
+\section{Further figures}
+\label{app:figs}
+\Cref{fig:app-stages-man,fig:app-stages-woman,fig:app-stages-cgi,fig:app-stages-anime} show the stages of the
+recipe on every character at three moments of a held-out clip, \cref{fig:app-mouths} the mouth at six moments,
+\cref{fig:app-strips} the full model over whole clips next to the teacher, and \cref{fig:app-sharp} the detail of
+the face over time. \Cref{fig:app-dec} compares all decoder variants of \cref{tab:dec}, \cref{fig:app-l1} the L1
+variants of \cref{tab:stab}, \cref{fig:app-stab} the effect of stabilisation on the mean frame of a clip and
+\cref{fig:app-regions} the automatically found regions. \Cref{fig:app-presenters} shows the two presenters.
+
+\newcommand{\appfig}[3]{\begin{figure*}[p]\centering\includegraphics[width=#3\textwidth]{figs/app/#1}\caption{#2}\label{fig:app-#1}\end{figure*}}
+\begin{figure*}[p]\centering
+\includegraphics[width=0.48\textwidth]{figs/app/stages_covek.jpg}\hfill
+\includegraphics[width=0.48\textwidth]{figs/app/stages_zena.jpg}
+\caption{Recipe stages, Man (left) and Woman (right), at 20\,\%, 50\,\% and 80\,\% of a held-out English clip.
+Columns: teacher, S1, + mouth expert, full recipe.}
+\label{fig:app-stages-man}\label{fig:app-stages-woman}
+\end{figure*}
+\begin{figure*}[p]\centering
+\includegraphics[width=0.48\textwidth]{figs/app/stages_cgi.jpg}\hfill
+\includegraphics[width=0.48\textwidth]{figs/app/stages_anime.jpg}
+\caption{Recipe stages, CGI (left) and Anime (right), as in \cref{fig:app-stages-man}.}
+\label{fig:app-stages-cgi}\label{fig:app-stages-anime}
+\end{figure*}
+\begin{figure*}[p]\centering
+\includegraphics[width=0.24\textwidth]{figs/app/mouths_covek.jpg}\hfill
+\includegraphics[width=0.24\textwidth]{figs/app/mouths_zena.jpg}\hfill
+\includegraphics[width=0.24\textwidth]{figs/app/mouths_cgi.jpg}\hfill
+\includegraphics[width=0.24\textwidth]{figs/app/mouths_anime.jpg}
+\caption{Mouth region at six moments of a held-out clip (rows), Man, Woman, CGI, Anime (left to right). Columns in
+each panel: teacher, S1, + mouth expert, full recipe.}
+\label{fig:app-mouths}
+\end{figure*}
+\begin{figure*}[p]\centering
+\includegraphics[width=0.49\textwidth]{figs/app/strip_covek.jpg}\hfill
+\includegraphics[width=0.49\textwidth]{figs/app/strip_zena.jpg}\\[4pt]
+\includegraphics[width=0.49\textwidth]{figs/app/strip_cgi.jpg}\hfill
+\includegraphics[width=0.49\textwidth]{figs/app/strip_anime.jpg}
+\caption{Full recipe over whole held-out clips (about three minutes): teacher (top row of each panel) and student
+(bottom row) at six evenly spaced moments. The student generates the clip from the audio alone, starting from the
+canonical latent.}
+\label{fig:app-strips}
+\end{figure*}
+\begin{figure}[t]\centering
+\includegraphics[width=\columnwidth]{figs/app/sharp_time.pdf}
+\caption{Detail of the head box relative to the teacher over a held-out clip (moving average over 10\,s), measured on the encoded side-by-side renders, so the level is lower than in \cref{tab:main}; what matters is that it stays flat.}
+\label{fig:app-sharp}
+\end{figure}
+\begin{figure*}[p]\centering
+\includegraphics[width=\textwidth]{figs/app/dec_ablation_a.jpg}\\[4pt]
+\includegraphics[width=\textwidth]{figs/app/dec_ablation_b.jpg}
+\caption{Decoder variants of \cref{tab:dec} on the Man at two moments of a held-out clip.}
+\label{fig:app-dec}
+\end{figure*}
+\begin{figure*}[p]\centering
+\includegraphics[width=0.49\textwidth]{figs/app/l1_covek.jpg}\hfill
+\includegraphics[width=0.49\textwidth]{figs/app/l1_anime.jpg}
+\caption{L1 models of \cref{tab:stab} (no mouth expert, autoencoder decoder), Man (left) and Anime (right):
+teacher, joint model on raw frames, per-character model on raw frames, per-character model on stabilised frames.}
+\label{fig:app-l1}
+\end{figure*}
+\begin{figure*}[p]\centering
+\includegraphics[width=0.24\textwidth]{figs/app/stab_covek.jpg}\hfill
+\includegraphics[width=0.24\textwidth]{figs/app/stab_zena.jpg}\hfill
+\includegraphics[width=0.24\textwidth]{figs/app/stab_cgi.jpg}\hfill
+\includegraphics[width=0.24\textwidth]{figs/app/stab_anime.jpg}
+\caption{Mean frame of a held-out clip before (left half of each panel) and after (right half) head stabilisation:
+a sharp mean frame means that the head stays in place. Man, Woman, CGI, Anime.}
+\label{fig:app-stab}
+\end{figure*}
+\begin{figure*}[p]\centering
+\includegraphics[width=0.2\textwidth]{figs/app/regions_covek.jpg}\hfill
+\includegraphics[width=0.2\textwidth]{figs/app/regions_zena.jpg}\hfill
+\includegraphics[width=0.2\textwidth]{figs/app/regions_cgi.jpg}\hfill
+\includegraphics[width=0.2\textwidth]{figs/app/regions_anime.jpg}
+\caption{Temporal-difference energy of the teacher videos and the automatically found mouth (green), eye (cyan)
+and head (white) boxes. Man, Woman, CGI, Anime.}
+\label{fig:app-regions}
+\end{figure*}
+\begin{figure*}[p]\centering
+\includegraphics[width=0.49\textwidth]{figs/app/presenter_rastko.jpg}\hfill
+\includegraphics[width=0.49\textwidth]{figs/app/presenter_milica.jpg}
+\caption{Studio presenters (\cref{tab:mr}): teacher, L1, + mouth expert, full (decoder fine-tuned on hybrid latents).}
+\label{fig:app-presenters}
+\end{figure*}

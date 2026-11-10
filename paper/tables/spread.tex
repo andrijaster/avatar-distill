@@ -1,0 +1,20 @@
+\begin{table*}[t]\centering\small\setlength{\tabcolsep}{4pt}
+\caption{Mean $\pm$ standard deviation over validation clips (unweighted).}\label{tab:spread}
+\begin{tabular}{llcccccc}\toprule
+Character & Model & Clips & Sharp$_f$ & Sharp$_m$ & LPIPS & Sync & Lip-r\\\midrule
+Man & S1 & 7 & 0.466 $\pm$ 0.042 & 0.399 $\pm$ 0.025 & 0.109 $\pm$ 0.011 & 0.590 $\pm$ 0.033 & 0.778 $\pm$ 0.050\\
+Man & + expert & 7 & 0.498 $\pm$ 0.041 & 0.599 $\pm$ 0.022 & 0.106 $\pm$ 0.010 & 0.705 $\pm$ 0.030 & 0.773 $\pm$ 0.046\\
+Man & full & 7 & 0.773 $\pm$ 0.019 & 0.737 $\pm$ 0.026 & 0.075 $\pm$ 0.007 & 0.700 $\pm$ 0.033 & 0.784 $\pm$ 0.043\\
+\midrule
+Woman & S1 & 10 & 0.387 $\pm$ 0.029 & 0.471 $\pm$ 0.022 & 0.105 $\pm$ 0.007 & 0.605 $\pm$ 0.035 & 0.801 $\pm$ 0.045\\
+Woman & + expert & 10 & 0.415 $\pm$ 0.030 & 0.704 $\pm$ 0.030 & 0.103 $\pm$ 0.007 & 0.738 $\pm$ 0.022 & 0.791 $\pm$ 0.034\\
+Woman & full & 10 & 0.674 $\pm$ 0.034 & 0.725 $\pm$ 0.028 & 0.069 $\pm$ 0.005 & 0.739 $\pm$ 0.018 & 0.807 $\pm$ 0.032\\
+\midrule
+CGI & S1 & 7 & 0.480 $\pm$ 0.046 & 0.269 $\pm$ 0.025 & 0.128 $\pm$ 0.021 & 0.519 $\pm$ 0.046 & 0.675 $\pm$ 0.054\\
+CGI & + expert & 7 & 0.509 $\pm$ 0.043 & 0.608 $\pm$ 0.046 & 0.125 $\pm$ 0.020 & 0.676 $\pm$ 0.039 & 0.699 $\pm$ 0.053\\
+CGI & full & 7 & 0.703 $\pm$ 0.053 & 0.684 $\pm$ 0.040 & 0.083 $\pm$ 0.013 & 0.699 $\pm$ 0.025 & 0.737 $\pm$ 0.053\\
+\midrule
+Anime & S1 & 10 & 0.404 $\pm$ 0.029 & 0.414 $\pm$ 0.056 & 0.093 $\pm$ 0.022 & 0.417 $\pm$ 0.041 & 0.525 $\pm$ 0.287\\
+Anime & + expert & 10 & 0.409 $\pm$ 0.029 & 0.500 $\pm$ 0.059 & 0.092 $\pm$ 0.022 & 0.604 $\pm$ 0.023 & 0.472 $\pm$ 0.231\\
+Anime & full & 10 & 0.489 $\pm$ 0.037 & 0.515 $\pm$ 0.059 & 0.086 $\pm$ 0.023 & 0.572 $\pm$ 0.029 & 0.518 $\pm$ 0.215\\
+\bottomrule\end{tabular}\end{table*}

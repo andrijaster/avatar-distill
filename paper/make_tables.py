@@ -230,3 +230,64 @@ Real-time streams, RTX A6000 / H200 & 44 / 56\\
 Teacher (InfiniteTalk), H200, RTF & $\approx$7.5\\
 \bottomrule\end{tabular}\end{table}""")
 print("tables written; v2 data:", V2)
+
+
+# ------------------------------------------------------------------ appendix: per language
+def by_lang(rel, lab, ch):
+    r = load(rel).get(lab, {}).get("clips", {})
+    out = {}
+    for lang in ("sr", "en"):
+        cl = [c for c in r.values() if c["character"] == ch and c["language"] == lang]
+        if cl:
+            w = np.array([c["frames"] for c in cl], float)
+            out[lang] = {k: float(np.average([c[k] for c in cl], weights=w)) for k in cl[0]
+                         if isinstance(cl[0][k], (int, float))}
+            out[lang]["n"] = len(cl)
+            out[lang]["sec"] = float(w.sum() / 20)
+    return out
+
+
+cols_l = [("sharp_face", "Sharp$_f$", 2, 1), ("sharp_mouth", "Sharp$_m$", 2, 1), ("lpips", "LPIPS", 3, -1),
+          ("ssim", "SSIM", 3, 1), ("sync", "Sync", 3, 1), ("sync_teacher", "Sync$_T$", 3, 0), ("lip_r", "Lip-r", 2, 1),
+          ("mouth_dyn", "Dyn", 2, 0), ("flicker_eyes", "Flick.", 2, 0), ("id_cos", "ID", 3, 1)]
+lines = []
+for c in CH4:
+    for lang, ln in (("sr", "Serbian"), ("en", "English")):
+        rows = []
+        for lab, nm in (("S1", "S1"), ("S1M", "+ expert"), ("REC", "full")):
+            m = by_lang(MAIN[c], lab, c).get(lang)
+            rows.append((nm, m, ""))
+        info = by_lang(MAIN[c], "S1", c).get(lang, {})
+        lines.append((f"{NAME[c]}, {ln} ({info.get('n', 0)} clips, {info.get('sec', 0) / 60:.1f} min)", rows))
+for c in ("rastko", "milica"):
+    for lang, ln in (("sr", "Serbian"), ("en", "English")):
+        rows = [(nm, by_lang("results/paper/mr.json", lab, c).get(lang), "") for lab, nm in
+                (("L1", "L1"), ("L1M", "+ expert"), ("FINAL", "full"))]
+        info = by_lang("results/paper/mr.json", "L1", c).get(lang, {})
+        lines.append((f"{NAME[c]}, {ln} ({info.get('n', 0)} clips, {info.get('sec', 0) / 60:.1f} min)", rows))
+write("lang.tex", r"""\begin{table*}[p]\centering\small\setlength{\tabcolsep}{4pt}
+\caption{Results per language (all validation clips of each character and language). Sync$_T$: the teacher's
+own SyncNet confidence on the same clips.}\label{tab:lang}
+\begin{tabular}{l""" + "c" * len(cols_l) + r"""}\toprule
+Model & """ + head(cols_l) + r"""\\\midrule
+""" + table(cols_l, lines) + r"""
+\bottomrule\end{tabular}\end{table*}""")
+
+# ------------------------------------------------------------------ appendix: spread over clips
+cols_v = [("sharp_face", "Sharp$_f$"), ("sharp_mouth", "Sharp$_m$"), ("lpips", "LPIPS"), ("sync", "Sync"), ("lip_r", "Lip-r")]
+rows = []
+for c in CH4:
+    for lab, nm in (("S1", "S1"), ("S1M", "+ expert"), ("REC", "full")):
+        cl = [x for x in load(MAIN[c]).get(lab, {}).get("clips", {}).values()]
+        if not cl:
+            continue
+        cells = [f"{np.mean([x[k] for x in cl]):.3f} $\\pm$ {np.std([x[k] for x in cl]):.3f}" for k, _ in cols_v]
+        rows.append(f"{NAME[c]} & {nm} & {len(cl)} & " + " & ".join(cells) + "\\\\")
+    rows.append("\\midrule")
+write("spread.tex", r"""\begin{table*}[t]\centering\small\setlength{\tabcolsep}{4pt}
+\caption{Mean $\pm$ standard deviation over validation clips (unweighted).}\label{tab:spread}
+\begin{tabular}{llc""" + "c" * len(cols_v) + r"""}\toprule
+Character & Model & Clips & """ + " & ".join(h for _, h in cols_v) + r"""\\\midrule
+""" + "\n".join(rows[:-1]) + r"""
+\bottomrule\end{tabular}\end{table*}""")
+print("appendix tables written")
