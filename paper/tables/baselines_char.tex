@@ -1,0 +1,35 @@
+\begin{table*}[tp]\centering\small\setlength{\tabcolsep}{4pt}
+\caption{Comparison with open-source methods per character (two held-out clips each); columns as in
+\cref{tab:baselines}. On Anime, MuseTalk, LatentSync and Ditto find no face, and Wav2Lip needs a manually given face
+box; LSE-C/D are not available there because the public pipeline's face tracker finds no face.}\label{tab:baselines_char}
+\resizebox{\textwidth}{!}{\begin{tabular}{llccccccccc}\toprule
+Method & Input & Sharp$_f$\up & Sharp$_m$\up & FID\down & FD$_\text{DINO}$\down & Sync & LSE-C & LSE-D & Dyn & RTF\down\\\midrule
+\multicolumn{11}{l}{\emph{Man}}\\
+Teacher (InfiniteTalk) & -- & -- & -- & -- & -- & 0.751 & 8.88 & 7.53 & -- & --\\
+Ours (full recipe) & audio + still & \textbf{0.91} & \textbf{0.96} & 10.0 & \textbf{0.72} & 0.723 & 6.78 & 9.08 & 0.75 & \textbf{0.084}\\
+Wav2Lip~\cite{wav2lip} & audio + video & 0.64 & 0.40 & 9.0 & 2.76 & 0.484 & 8.60 & 7.63 & 0.94 & 0.336\\
+MuseTalk~\cite{musetalk} & audio + video & 0.85 & 0.43 & 5.5 & 2.66 & 0.499 & 7.18 & 8.28 & 0.65 & 3.034\\
+LatentSync~\cite{latentsync} & audio + video & 0.80 & 0.49 & \textbf{3.9} & 0.87 & 0.324 & 9.07 & 6.88 & 0.82 & 4.268\\
+Ditto~\cite{ditto} & audio + still & 0.42 & 0.53 & 19.0 & 3.68 & 0.218 & 8.30 & 7.37 & 0.52 & 0.735\\
+\midrule
+\multicolumn{11}{l}{\emph{Woman}}\\
+Teacher (InfiniteTalk) & -- & -- & -- & -- & -- & 0.774 & 7.96 & 7.84 & -- & --\\
+Ours (full recipe) & audio + still & \textbf{0.99} & \textbf{0.94} & 6.8 & \textbf{0.37} & 0.754 & 5.35 & 9.91 & 0.81 & \textbf{0.069}\\
+Wav2Lip~\cite{wav2lip} & audio + video & 0.89 & 0.45 & 5.2 & 1.06 & 0.528 & 8.74 & 7.15 & 0.97 & 0.337\\
+MuseTalk~\cite{musetalk} & audio + video & 0.94 & 0.64 & 5.3 & 0.85 & 0.538 & 7.49 & 7.78 & 0.78 & 2.956\\
+LatentSync~\cite{latentsync} & audio + video & 0.96 & 0.62 & \textbf{5.1} & 0.41 & 0.350 & 8.90 & 6.66 & 0.87 & 4.269\\
+Ditto~\cite{ditto} & audio + still & 0.36 & 0.53 & 24.5 & 2.56 & 0.270 & 8.12 & 7.47 & 0.49 & 0.713\\
+\midrule
+\multicolumn{11}{l}{\emph{CGI}}\\
+Teacher (InfiniteTalk) & -- & -- & -- & -- & -- & 0.702 & 6.49 & 9.30 & -- & --\\
+Ours (full recipe) & audio + still & 0.85 & \textbf{0.88} & 6.7 & \textbf{0.45} & 0.719 & 5.50 & 10.10 & 0.76 & \textbf{0.065}\\
+Wav2Lip~\cite{wav2lip} & audio + video & 0.51 & 0.30 & 18.2 & 2.81 & 0.535 & 9.19 & 6.77 & 1.06 & 0.325\\
+MuseTalk~\cite{musetalk} & audio + video & \textbf{0.88} & 0.28 & 10.2 & 2.63 & 0.335 & 6.15 & 8.96 & 0.59 & 3.054\\
+LatentSync~\cite{latentsync} & audio + video & 0.65 & 0.38 & \textbf{5.7} & 0.51 & 0.332 & 8.86 & 6.60 & 0.75 & 4.261\\
+Ditto~\cite{ditto} & audio + still & 0.29 & 0.30 & 32.6 & 2.89 & 0.257 & 5.29 & 10.07 & 0.50 & 0.702\\
+\midrule
+\multicolumn{11}{l}{\emph{Anime}}\\
+Teacher (InfiniteTalk) & -- & -- & -- & -- & -- & 0.447 & -- & -- & -- & --\\
+Ours (full recipe) & audio + still & \textbf{0.79} & \textbf{0.82} & \textbf{8.9} & \textbf{0.51} & 0.486 & -- & -- & 1.14 & \textbf{0.075}\\
+Wav2Lip~\cite{wav2lip} & audio + video & 0.52 & 0.04 & 32.6 & 2.06 & 0.187 & -- & -- & 2.19 & 0.289\\
+\bottomrule\end{tabular}}\end{table*}

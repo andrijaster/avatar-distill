@@ -163,8 +163,7 @@ and head (white) boxes for the Man, the Woman, CGI and Anime.}
 \end{minipage}\hfill
 \begin{minipage}[t]{0.33\textwidth}\centering
 \includegraphics[width=\textwidth]{figs/app/sharp_time.pdf}
-\caption{Detail of the head box relative to the teacher over a held-out clip (moving average over 10\,s), measured
-on encoded side-by-side renders, so the level is lower than in \cref{tab:main}.}
+\caption{Detail of the head box relative to the teacher over a held-out clip (moving average over 10\,s).}
 \label{fig:app-sharp}
 \end{minipage}
 \end{figure*}
@@ -180,6 +179,8 @@ decoder in Sharp$_f$ exceeds three standard deviations on the Man, the Woman and
 \input{tables/lang.tex}
 \input{tables/spread.tex}
 
+\input{tables/baselines_char.tex}
+
 \section{Further figures}
 \label{app:figs}
 \Cref{fig:app-stages-man,fig:app-stages-cgi} show the stages of the recipe on the four new characters at three
@@ -189,6 +190,11 @@ recipe over whole clips next to the teacher. \Cref{fig:app-regions} shows the au
 and \cref{fig:app-l1} the L1 step models of \cref{tab:stab}; \cref{fig:app-stab} shows the effect of stabilisation
 on the mean frame of a clip.
 
+\begin{figure*}[tp]\centering
+\includegraphics[width=\textwidth]{figs/app/baselines.jpg}
+\caption{The same moment of a held-out clip: teacher, our student and the open-source methods, for each character. Dubbing methods start from a different teacher clip of the character, so head pose differs. On Anime, MuseTalk, LatentSync and Ditto find no face, and Wav2Lip uses a manually given face box.}
+\label{fig:app-baselines}
+\end{figure*}
 \begin{figure*}[tp]\centering
 \includegraphics[width=0.49\textwidth]{figs/app/presenter_rastko.jpg}\hfill
 \includegraphics[width=0.49\textwidth]{figs/app/presenter_milica.jpg}

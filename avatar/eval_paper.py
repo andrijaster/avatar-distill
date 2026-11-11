@@ -34,9 +34,8 @@ from scipy import linalg
 from config import CHARS, MODELS, REGIONS, RESULTS, ROOT, SR, audio_path, frames_path, px, videos
 from render import Avatar, SyncJudge
 
-_C = os.path.join(os.environ.get("AV_CACHE", "work/cache"), "pylib")
-if os.path.isdir(_C):
-    sys.path.insert(0, _C)
+AV = "/lustre/data/andrija.petrovic.factory/avatar"
+sys.path.insert(0, AV + "/pylib")
 
 
 def read_video(path):

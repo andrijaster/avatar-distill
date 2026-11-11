@@ -6,5 +6,10 @@ their real head tracks: detail kept after aligning, after aligning and moving ba
 Interpolation & Aligned & Round trip & PSNR (dB)\\\midrule
 bilinear & 0.63 & 0.48 & 42.8\\
 bicubic & 0.89 & 0.86 & 50.3\\
-Lanczos & 0.95 & 0.93 & 53.4\\
+Lanczos & 0.95 & 0.93 & 53.4\\\midrule\multicolumn{4}{l}{\emph{Full recipe trained on bilinear $\rightarrow$ Lanczos aligned frames}}\\
+& Sharp$_f$\up & FID\down & FD$_\text{DINO}$\down\\
+Man & 0.76 $\rightarrow$ 0.91 & 7.4 $\rightarrow$ 8.7 & 0.43 $\rightarrow$ 0.68\\
+Woman & 0.64 $\rightarrow$ 0.98 & 10.1 $\rightarrow$ 5.9 & 0.30 $\rightarrow$ 0.33\\
+CGI & 0.66 $\rightarrow$ 0.88 & 9.1 $\rightarrow$ 6.4 & 0.47 $\rightarrow$ 0.43\\
+Anime & 0.47 $\rightarrow$ 0.82 & 5.6 $\rightarrow$ 8.1 & 0.20 $\rightarrow$ 0.48\\
 \bottomrule\end{tabular}\end{table}

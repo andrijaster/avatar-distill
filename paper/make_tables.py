@@ -302,56 +302,77 @@ Character & Model & Clips & """ + " & ".join(h for _, h in cols_v) + r"""\\\midr
 print("appendix tables written")
 
 # ------------------------------------------------------------------ open-source baselines (only when evaluated)
-# data/baselines/baselines_<char>.json : eval_paper.py output on the 2 evaluation clips per character with the
-#   labels "Ours" and one label per method; data/baselines/timing_<Label>.json : clip id -> generation seconds.
-BKIND = {"Ours": "audio + still image", "MuseTalk": "audio + real video", "LatentSync": "audio + real video",
-         "Wav2Lip": "audio + real video", "Ditto": "audio + still image", "SadTalker": "audio + still image"}
-BCITE = {"MuseTalk": "musetalk", "LatentSync": "latentsync", "Wav2Lip": "wav2lip", "Ditto": "ditto",
-         "SadTalker": "sadtalker"}
+# data/baselines/baselines_<char>.json: eval_paper.py on 2 held-out clips per character ("Ours" + one label per method);
+# data/baselines/timing_<Label>.json: clip id -> generation seconds; data/baselines/lse.json: public SyncNet (LSE-C/D).
+BKIND = {"Teacher": "--", "Ours": "audio + still", "MuseTalk": "audio + video", "LatentSync": "audio + video",
+         "Wav2Lip": "audio + video", "Ditto": "audio + still"}
+BCITE = {"Wav2Lip": "wav2lip", "MuseTalk": "musetalk", "LatentSync": "latentsync", "Ditto": "ditto"}
 bfiles = {c: f"baselines/baselines_{c}.json" for c in CH4}
-blabels = [l for l in ["Ours"] + list(BCITE) if all(get(bfiles[c], l, c) for c in CH4)]
-if len(blabels) > 1:
-    def b_rtf(lab, c):
-        cl = load(bfiles[c])[lab]["clips"]
-        tm = load(f"baselines/timing_{lab}.json")
-        if lab == "Ours" or not tm:
-            v = [x.get("rtf") for x in cl.values()]
-            return float(np.mean(v)) if all(x is not None for x in v) else None
-        ids = [i for i in cl if i in tm]
-        return sum(tm[i] for i in ids) / sum(cl[i]["frames"] / 20 for i in ids) if ids else None
+LSE = load("baselines/lse.json")
+if all(os.path.exists(os.path.join(D, bfiles[c])) for c in CH4):
+    def b_metrics(lab, c):
+        """Mean of one method on the clips of one character, or None if the method has no output for it."""
+        if lab == "Teacher":
+            m = {"sync": float(np.mean([x["sync_teacher"] for x in load(bfiles[c])["Ours"]["clips"].values()]))}
+            ids = list(load(bfiles[c])["Ours"]["clips"])
+        else:
+            m0 = get(bfiles[c], lab, c)
+            if not m0:
+                return None
+            m = dict(m0)
+            cl = load(bfiles[c])[lab]["clips"]
+            ids = list(cl)
+            tm = load(f"baselines/timing_{lab}.json")
+            if lab != "Ours" and tm:
+                m["rtf"] = sum(tm[i] for i in ids if i in tm) / sum(cl[i]["frames"] / 20 for i in ids if i in tm)
+        ls = [LSE.get(lab, {}).get(i, {}) for i in ids]
+        ok = [x for x in ls if "lse_c" in x]
+        if ok and len(ok) == len(ids):
+            m["lse_c"] = float(np.mean([x["lse_c"] for x in ok]))
+            m["lse_d"] = float(np.mean([x["lse_d"] for x in ok]))
+        return m
 
-    cols_b = [c for c in cols if c[0] != "sharp_keep"] + [("rtf", "RTF", 2, -1)]
+    cols_b = [("sharp_face", "Sharp$_f$", 2, 1), ("sharp_mouth", "Sharp$_m$", 2, 1), ("fid", "FID", 1, -1),
+              ("fd_dino", "FD$_\\text{DINO}$", 2, -1), ("sync", "Sync", 3, 0), ("lse_c", "LSE-C", 2, 0),
+              ("lse_d", "LSE-D", 2, 0), ("mouth_dyn", "Dyn", 2, 0), ("rtf", "RTF", 3, -1)]
+    METHODS = ["Teacher", "Ours", "Wav2Lip", "MuseTalk", "LatentSync", "Ditto"]
 
     def b_rows(chars):
         rows = []
-        for lab in blabels:
-            ms = [dict(get(bfiles[c], lab, c), rtf=b_rtf(lab, c)) for c in chars]
-            m = {k: float(np.mean([x[k] for x in ms])) for k, _, _, _ in cols_b if all(x.get(k) is not None for x in ms)}
-            nm = "Ours (full recipe)" if lab == "Ours" else f"{lab}~\\cite{{{BCITE[lab]}}}"
-            rows.append((f"{nm} & {BKIND[lab]}", m, ""))
+        for lab in METHODS:
+            ms = [b_metrics(lab, c) for c in chars]
+            if not all(ms):
+                continue
+            m = {k: float(np.mean([x[k] for x in ms])) for k, _, _, _ in cols_b if all(x.get(k) is not None and np.isfinite(x[k]) for x in ms)}
+            nm = {"Ours": "Ours (full recipe)", "Teacher": "Teacher (InfiniteTalk)"}.get(lab) or f"{lab}~\\cite{{{BCITE[lab]}}}"
+            rows.append((f"{nm} & {BKIND[lab]}", m, "AE" if lab == "Teacher" else ""))
         return rows
 
     hd = "Method & Input & " + head(cols_b)
-    write("baselines.tex", r"""\begin{table*}[t]\centering\small\setlength{\tabcolsep}{3.2pt}
-\caption{Comparison with open-source methods on two held-out clips per character (one Serbian, one English), mean
-over the four characters, same evaluation protocol and metrics as \cref{tab:main}. RTF: generation time on one
-H200 divided by clip duration, excluding model loading. Dubbing methods (input: audio + real video) receive a
-teacher video of the same character and repaint only its mouth region, so everything outside the mouth is copied
-teacher footage and the whole-frame measures (FID, PSNR, SSIM, LPIPS, Sharp$_f$, ID) favour them by construction;
-Sharp$_m$, Sync, Lip-r, Dyn and RTF are the comparable columns. Our model generates the full frame from audio.
-Best in bold.}\label{tab:baselines}
+    three = ["covek", "zena", "cgi"]
+    write("baselines.tex", r"""\begin{table*}[t]\centering\small\setlength{\tabcolsep}{4pt}
+\caption{Comparison with open-source methods on two held-out clips per character (one Serbian, one English), mean over
+the Man, the Woman and CGI; on Anime only Wav2Lip runs, and only with a manually given face box (\cref{tab:baselines_char}).
+RTF: generation time on one H200 divided by clip duration, excluding model loading and including each method's face
+preprocessing. Dubbing methods (input: audio + video) receive a teacher video of the same character and repaint only its
+mouth region, so everything outside the mouth is copied teacher footage, which favours them on Sharp$_f$, FID and
+FD$_\text{DINO}$. Frame-by-frame measures against the teacher are omitted, since only our output follows the teacher's
+head track. Sync uses our SyncNet, which also supervises our mouth expert and therefore favours our model; LSE-C/D use
+the public SyncNet~\cite{syncnet}, against which lip-sync methods such as Wav2Lip are trained. Best in bold where
+comparable.}\label{tab:baselines}
 \resizebox{\textwidth}{!}{\begin{tabular}{ll""" + "c" * len(cols_b) + r"""}\toprule
 """ + hd + r"""\\\midrule
-""" + table(cols_b, [(None, b_rows(CH4))]) + r"""
+""" + table(cols_b, [(None, b_rows(three))]) + r"""
 \bottomrule\end{tabular}}\end{table*}""")
-    write("baselines_char.tex", r"""\begin{table*}[tp]\centering\small\setlength{\tabcolsep}{3.2pt}
+    write("baselines_char.tex", r"""\begin{table*}[tp]\centering\small\setlength{\tabcolsep}{4pt}
 \caption{Comparison with open-source methods per character (two held-out clips each); columns as in
-\cref{tab:baselines}.}\label{tab:baselines_char}
+\cref{tab:baselines}. On Anime, MuseTalk, LatentSync and Ditto find no face, and Wav2Lip needs a manually given face
+box; LSE-C/D are not available there because the public pipeline's face tracker finds no face.}\label{tab:baselines_char}
 \resizebox{\textwidth}{!}{\begin{tabular}{ll""" + "c" * len(cols_b) + r"""}\toprule
 """ + hd + r"""\\\midrule
 """ + table(cols_b, [(NAME[c], b_rows([c])) for c in CH4]).replace(
         f"\\multicolumn{{{len(cols_b) + 1}}}", f"\\multicolumn{{{len(cols_b) + 2}}}") + r"""
 \bottomrule\end{tabular}}\end{table*}""")
-    print("baseline tables written:", blabels)
+    print("baseline tables written")
 else:
     print("baseline tables skipped: no data/baselines/baselines_<char>.json yet")

@@ -1,0 +1,19 @@
+\begin{table*}[t]\centering\small\setlength{\tabcolsep}{4pt}
+\caption{Comparison with open-source methods on two held-out clips per character (one Serbian, one English), mean over
+the Man, the Woman and CGI; on Anime only Wav2Lip runs, and only with a manually given face box (\cref{tab:baselines_char}).
+RTF: generation time on one H200 divided by clip duration, excluding model loading and including each method's face
+preprocessing. Dubbing methods (input: audio + video) receive a teacher video of the same character and repaint only its
+mouth region, so everything outside the mouth is copied teacher footage, which favours them on Sharp$_f$, FID and
+FD$_\text{DINO}$. Frame-by-frame measures against the teacher are omitted, since only our output follows the teacher's
+head track. Sync uses our SyncNet, which also supervises our mouth expert and therefore favours our model; LSE-C/D use
+the public SyncNet~\cite{syncnet}, against which lip-sync methods such as Wav2Lip are trained. Best in bold where
+comparable.}\label{tab:baselines}
+\resizebox{\textwidth}{!}{\begin{tabular}{llccccccccc}\toprule
+Method & Input & Sharp$_f$\up & Sharp$_m$\up & FID\down & FD$_\text{DINO}$\down & Sync & LSE-C & LSE-D & Dyn & RTF\down\\\midrule
+Teacher (InfiniteTalk) & -- & -- & -- & -- & -- & 0.742 & 7.77 & 8.22 & -- & --\\
+Ours (full recipe) & audio + still & \textbf{0.92} & \textbf{0.92} & 7.9 & \textbf{0.51} & 0.732 & 5.88 & 9.70 & 0.77 & \textbf{0.073}\\
+Wav2Lip~\cite{wav2lip} & audio + video & 0.68 & 0.38 & 10.8 & 2.21 & 0.516 & 8.84 & 7.18 & 0.99 & 0.333\\
+MuseTalk~\cite{musetalk} & audio + video & 0.89 & 0.45 & 7.0 & 2.04 & 0.457 & 6.94 & 8.34 & 0.67 & 3.015\\
+LatentSync~\cite{latentsync} & audio + video & 0.80 & 0.50 & \textbf{4.9} & 0.60 & 0.335 & 8.94 & 6.71 & 0.81 & 4.266\\
+Ditto~\cite{ditto} & audio + still & 0.36 & 0.45 & 25.4 & 3.04 & 0.248 & 7.24 & 8.30 & 0.50 & 0.717\\
+\bottomrule\end{tabular}}\end{table*}
