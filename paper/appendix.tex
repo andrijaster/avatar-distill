@@ -179,6 +179,39 @@ decoder in Sharp$_f$ exceeds three standard deviations on the Man, the Woman and
 \input{tables/lang.tex}
 \input{tables/spread.tex}
 
+\section{Comparison with open-source methods}
+\label{app:baselines}\label{sec:baselines}
+This comparison is in the appendix because the methods do not solve the same task as our student, so their numbers
+are not directly comparable with \cref{tab:main}: (i) the dubbing methods need a real video of the character as
+input and copy everything but the mouth from it, which favours them on whole-frame measures; (ii) all four are
+general models, while our student is trained per character on teacher renders; (iii) their output does not follow the
+teacher's head track, so the frame-by-frame measures of our protocol do not apply; and (iv) three of the four cannot
+process one of our four characters at all. We report it for context.
+
+We compare with three open-source lip-sync methods that repaint the mouth of an existing video, Wav2Lip~\cite{wav2lip},
+MuseTalk~1.5~\cite{musetalk} and LatentSync~1.6~\cite{latentsync}, and with Ditto~\cite{ditto}, a real-time method
+that animates a single still image. All use their public weights and default settings, on two held-out clips per
+character. Dubbing methods receive the longest training clip of the same character and language as source video;
+Ditto receives the same still image as our decoder. Our student is trained for each character, while these are
+general models that need no per-character training, so the comparison shows what per-character distillation buys
+at a given inference budget rather than a ranking of general methods. \Cref{tab:baselines} gives the results and
+\cref{fig:app-baselines} an example.
+
+Our student has the most detailed mouth (Sharp$_m$ 0.92 of the teacher's against 0.38--0.50) and the best
+FD$_\text{DINO}$, and is the fastest by a factor of 4.5 over Wav2Lip and 40--60 over MuseTalk and LatentSync, whose
+RTF here includes their per-clip face preprocessing. LatentSync and MuseTalk reach a lower FID, as expected when
+everything but the mouth is copied teacher footage; Ditto, the only other method that generates the frame from a
+still image, has an FID of 25.4 against our 7.9. The two lip-sync measures disagree. With our SyncNet, which was
+trained on the teacher's data and supervises our mouth expert, the student is close to the teacher (0.732 against
+0.742) and the other methods are far below. With the public SyncNet the order reverses: LatentSync and Wav2Lip, which
+are trained against it, score above the teacher itself (LSE-C 8.94 and 8.84 against 7.77), and our student scores
+5.88, i.e.\ 76\,\% of the teacher's confidence. A student distilled from a teacher is bounded by the teacher's own
+lip sync under a measure that the teacher does not maximise. On Anime, MuseTalk, LatentSync and Ditto stop
+because their face detectors find no face, and Wav2Lip runs only with a manually given face box (LSE-C 3.61 on the
+one clip the public tracker could follow), while the recipe applies unchanged.
+
+
+\input{tables/baselines.tex}
 \input{tables/baselines_char.tex}
 
 \section{Further figures}
