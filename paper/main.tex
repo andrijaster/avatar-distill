@@ -35,7 +35,7 @@ Audio-Driven Talking-Head Video into Small Autoregressive Avatars}
 Vasilije Todorovi\'c$^{2}$ \quad Andreja Andreji\'c$^{1}$\\[6pt]
 {\normalsize $^{1}$University of Belgrade, Faculty of Organizational Sciences, Jove Ili\'ca 154, 11000 Belgrade, Serbia}\\
 {\normalsize $^{2}$University of Belgrade, Faculty of Mathematics, Studentski trg 16, 11000 Belgrade, Serbia}\\[2pt]
-{\normalsize $^{*}$Corresponding author}}
+{\normalsize $^{*}$Corresponding author: \texttt{andrija.petrovic@fon.bg.ac.rs}}}
 \date{}
 
 \begin{document}
@@ -371,7 +371,10 @@ PSNR on these clips from 34.5 to 42.4\,dB. Free-running from audio, the full rec
 still jumps into each keyframe (1.26 on step 5) and moves the mouth at 0.70 of the teacher's speed. On window
 latents, S1 alone is already even (0.91--1.10) but slow (0.64), the mouth expert raises the speed to 0.84, and the
 reference decoder restores detail (Sharp$_m$ 0.32 to 0.79) while leaving the five steps within 0.96--1.04, the range
-of the teacher itself (0.96--1.06). \Cref{tab:main,tab:lang,tab:spread} and the PyTorch speed in \cref{tab:speed} are measured with this window variant at 25\,fps; the ablations (\cref{tab:dec,tab:stab,tab:interp}), the presenters (\cref{tab:mr}) and the comparison with open-source methods use the earlier keyframe variant at 20\,fps.
+of the teacher itself (0.96--1.06). The lower part of \cref{tab:motion} repeats the measurement for the full
+recipe on a three-minute held-out clip of every character: the five steps stay within 0.94--1.09 on the Man, the
+Woman and CGI, at 0.82--0.89 of the teacher's speed; on Anime the step into the keyframe is larger (1.39) and the
+mouth moves at 0.80 of the teacher's speed. \Cref{tab:main,tab:lang,tab:spread} and the PyTorch speed in \cref{tab:speed} are measured with this window variant at 25\,fps; the ablations (\cref{tab:dec,tab:stab,tab:interp}), the presenters (\cref{tab:mr}) and the comparison with open-source methods use the earlier keyframe variant at 20\,fps.
 
 \input{tables/motion.tex}
 
@@ -424,9 +427,8 @@ even as the teacher's once the latents are computed from a window of frames at t
 end to end, from teacher renders to a deployable model, without manual steps.
 
 \section*{Author contributions}
-A.P. conceived the method, implemented it, ran the experiments and wrote the paper. M.M. produced the teacher
-videos with InfiniteTalk.
-% TODO (authors): contributions of E.S., V.T. and A.A.; e-mail of the corresponding author in the title block.
+A.P. and E.S. conceived the study. A.P. developed the method, implemented it and wrote the paper. M.M. produced the
+teacher videos with InfiniteTalk. A.P., V.T. and A.A. carried out the experiments.
 
 {\small
 \bibliographystyle{abbrvnat}

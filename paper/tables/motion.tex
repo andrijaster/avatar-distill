@@ -1,8 +1,9 @@
 \begin{table}[t]\centering\small\setlength{\tabcolsep}{3.2pt}
-\caption{Evenness and speed of mouth motion on the Man at 25\,fps. Steps 1--5: share of the mouth motion that falls
+\caption{Evenness and speed of mouth motion at 25\,fps (upper two blocks: the Man). Steps 1--5: share of the mouth motion that falls
 on each of the five frame steps of a latent interval (1 = even; step 5 enters the next keyframe). Speed and Fast:
 mean and 95th percentile of the frame-to-frame mouth motion relative to the teacher. Top: decoder on the true
-latents of two held-out clips. Bottom: free-running from audio on a three-minute held-out clip.}
+latents of two held-out clips. Middle: free-running from audio on a three-minute held-out clip (first 80\,s). Bottom: the full recipe on a whole
+three-minute held-out clip of each character; Sharp$_m$ here is the median over frames.}
 \label{tab:motion}
 \begin{tabular}{lcccccccc}\toprule
  & 1 & 2 & 3 & 4 & 5 & Speed\up & Fast\up & Sharp$_m$\up\\\midrule
@@ -15,4 +16,10 @@ Keyframe enc., full recipe & 0.84 & 0.96 & 0.98 & 0.97 & 1.26 & 0.70 & 0.66 & 0.
 Window enc., S1 & 0.96 & 0.96 & 1.10 & 1.08 & 0.91 & 0.64 & 0.59 & 0.32\\
 \quad + mouth expert & 0.99 & 0.95 & 1.15 & 0.97 & 0.94 & 0.84 & 0.76 & 0.55\\
 \quad + reference decoder & 1.02 & 0.98 & 1.01 & 0.96 & 1.04 & 0.82 & 0.77 & 0.79\\
+\midrule
+\multicolumn{9}{l}{\emph{Full recipe per character (teacher steps in brackets)}}\\
+Man {\scriptsize(1.00 1.01 1.01 0.98 1.00)} & 1.01 & 0.95 & 1.01 & 0.98 & 1.05 & 0.82 & 0.78 & 0.81\\
+Woman {\scriptsize(1.02 1.03 0.96 0.98 1.01)} & 1.00 & 0.96 & 0.96 & 1.00 & 1.09 & 0.84 & 0.79 & 0.78\\
+CGI {\scriptsize(1.00 1.01 0.99 0.97 1.02)} & 1.05 & 0.94 & 0.96 & 1.00 & 1.04 & 0.89 & 0.87 & 0.78\\
+Anime {\scriptsize(0.99 1.03 0.98 0.97 1.02)} & 0.93 & 0.88 & 0.80 & 1.00 & 1.39 & 0.80 & 0.68 & 0.81\\
 \bottomrule\end{tabular}\end{table}
