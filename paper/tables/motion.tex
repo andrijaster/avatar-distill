@@ -1,0 +1,18 @@
+\begin{table}[t]\centering\small\setlength{\tabcolsep}{3.2pt}
+\caption{Evenness and speed of mouth motion on the Man at 25\,fps. Steps 1--5: share of the mouth motion that falls
+on each of the five frame steps of a latent interval (1 = even; step 5 enters the next keyframe). Speed and Fast:
+mean and 95th percentile of the frame-to-frame mouth motion relative to the teacher. Top: decoder on the true
+latents of two held-out clips. Bottom: free-running from audio on a three-minute held-out clip.}
+\label{tab:motion}
+\begin{tabular}{lcccccccc}\toprule
+ & 1 & 2 & 3 & 4 & 5 & Speed\up & Fast\up & Sharp$_m$\up\\\midrule
+Teacher & 0.98 & 1.06 & 1.04 & 0.96 & 0.97 & 1 & 1 & 1\\
+\multicolumn{9}{l}{\emph{Decoder on true latents}}\\
+Keyframe encoder & 0.56 & 1.08 & 1.42 & 1.06 & 0.89 & 0.58 & 0.56 & --\\
+Window encoder & 0.97 & 0.99 & 1.09 & 0.90 & 1.03 & 0.93 & 0.89 & --\\\midrule
+\multicolumn{9}{l}{\emph{Free-running from audio}}\\
+Keyframe enc., full recipe & 0.84 & 0.96 & 0.98 & 0.97 & 1.26 & 0.70 & 0.66 & 0.77\\
+Window enc., S1 & 0.96 & 0.96 & 1.10 & 1.08 & 0.91 & 0.64 & 0.59 & 0.32\\
+\quad + mouth expert & 0.99 & 0.95 & 1.15 & 0.97 & 0.94 & 0.84 & 0.76 & 0.55\\
+\quad + reference decoder & 1.02 & 0.98 & 1.01 & 0.96 & 1.04 & 0.82 & 0.77 & 0.79\\
+\bottomrule\end{tabular}\end{table}

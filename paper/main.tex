@@ -31,7 +31,11 @@
 
 \title{From Diffusion to Real Time: A Character-Agnostic Recipe for Distilling\\
 Audio-Driven Talking-Head Video into Small Autoregressive Avatars}
-\author{Andrija Petrovi\'c \and Milo\v{s} Mili\'cevi\'c \and Emilija Stefanovi\'c \and Andreja Andreji\'c}
+\author{Andrija Petrovi\'c$^{1,*}$ \quad Milo\v{s} Mili\'cevi\'c$^{1}$ \quad Emilija Stefanovi\'c$^{1}$ \quad
+Vasilije Todorovi\'c$^{2}$ \quad Andreja Andreji\'c$^{1}$\\[6pt]
+{\normalsize $^{1}$University of Belgrade, Faculty of Organizational Sciences, Jove Ili\'ca 154, 11000 Belgrade, Serbia}\\
+{\normalsize $^{2}$University of Belgrade, Faculty of Mathematics, Studentski trg 16, 11000 Belgrade, Serbia}\\[2pt]
+{\normalsize $^{*}$Corresponding author}}
 \date{}
 
 \begin{document}
@@ -43,8 +47,8 @@ several GPU-seconds for every second of output and cannot drive an interactive a
 distils a few hours of a teacher's renders of one character into a 6.6\,M-parameter autoregressive step model that
 generates the full $416\times720$ frame from speech alone, at \input{tables/rtf_inline.tex}on a single GPU and with
 dozens of concurrent real-time streams per GPU after TensorRT compilation. The recipe is identical for every
-character and needs no landmarks, 3D model or manual tuning: (i) a keyframe autoencoder whose decoder interpolates
-four frames from two latents, (ii) head stabilisation, so that the step model predicts appearance and the mouth
+character and needs no landmarks, 3D model or manual tuning: (i) an autoencoder at 5 latents per second whose encoder sees a five-frame
+window and whose decoder renders the five frames between two latents at the teacher's 25\,fps, (ii) head stabilisation, so that the step model predicts appearance and the mouth
 rather than the head position, which speech does not determine, (iii) an L1 step model trained free-running over the
 latent grid, (iv) a mouth expert, trained with lip-sync and perceptual losses, whose output is used only for drawing
 the mouth and never re-enters the history, and (v) a reference decoder that sees the character's still image and is
@@ -52,10 +56,13 @@ trained adversarially against discriminators on frozen DINOv3 features, together
 We evaluate on six characters --- two studio presenters, two photorealistic synthetic people, a stylised CGI
 character and an anime character --- with full-reference, distributional, lip-sync and temporal metrics on every
 validation clip, and compare with open-source lip-sync and talking-head methods. On the four characters trained with
-the full recipe, lip-sync confidence is within 5\,\% of the teacher's or above it, and the reference decoder raises
-facial detail from 0.51 to 0.90 of the teacher's while reducing FID threefold. The face-detector-based methods we
+the full recipe, lip-sync confidence exceeds the teacher's on every character, and the reference decoder raises
+facial detail from 0.60 to 0.87 of the teacher's while halving FID. The face-detector-based methods we
 compare with cannot process the anime character without manual help, whereas the recipe applies unchanged. A single
-four-hour decoder stage nearly matches a hand-tuned four-stage schedule. Code and an end-to-end training pipeline
+four-hour decoder stage nearly matches a hand-tuned four-stage schedule. We also trace uneven, frame-wise motion of
+the student to two choices in the data --- lowering the teacher's frame rate by dropping frames, and encoding
+keyframes only --- and show that an encoder which sees a five-frame window at the native 25\,fps makes the mouth
+motion as even as the teacher's and raises its speed from 0.70 to 0.82 of the teacher's. Code and an end-to-end training pipeline
 accompany the paper.
 \end{abstract}
 
@@ -94,6 +101,10 @@ appearance (\cref{fig:all}). Our contributions are:
       show that the usual spectrally normalised PatchGAN~\cite{pix2pix,sn} barely learns to separate student frames
       from teacher frames, whereas the DINOv3 discriminator does, and that a single four-hour stage nearly matches
       a hand-tuned four-stage schedule.
+\item A \textbf{temporal-window encoder at the teacher's native frame rate}: each latent is computed from five
+      frames around its keyframe, so that it also carries the motion between keyframes. We show that keyframe-only
+      latents and frame dropping make the student's motion step from keyframe to keyframe, which no loss weight
+      removes, and that the window encoder restores even motion (\cref{sec:window}).
 \item An evaluation protocol for free-running students that are spatially registered to the teacher (via the
       teacher's own head track), with full-reference, distributional, lip-sync and temporal metrics, and an
       end-to-end automatic training pipeline (data preparation, automatic face-region localisation, all stages).
@@ -142,13 +153,13 @@ features and the lip-sync expert, which are shared by all characters of a data s
 \centering\small
 \setlength{\fboxsep}{3pt}
 \fbox{\begin{minipage}{0.95\columnwidth}
-\textbf{Shared}: teacher renders $\rightarrow$ 20 fps frames, regions $\rightarrow$ keyframe AE $\mid$ Whisper
+\textbf{Shared}: teacher renders $\rightarrow$ 25 fps frames, regions $\rightarrow$ window AE $\mid$ Whisper
 features $\mid$ SyncNet\\[2pt]
 \textbf{Per character}: ECC head track \& aligned frames $\rightarrow$ latents $\rightarrow$
 \textbf{S1}: L1 step model (6\,h) $\rightarrow$ \textbf{M}: mouth expert (12 GPU-h) $\rightarrow$
 \textbf{D}: reference decoder + DINOv3 discriminators + temporal loss (4\,h)\\[2pt]
 \textbf{Inference}: audio $\rightarrow$ Whisper window $\rightarrow$ step model (history) + mouth expert (mouth
-only) $\rightarrow$ decoder (4 frames / latent) $\rightarrow$ head track $\rightarrow$ frame
+only) $\rightarrow$ decoder (5 frames / latent) $\rightarrow$ head track $\rightarrow$ frame
 \end{minipage}}
 \caption{The recipe. Times are on one NVIDIA H200; settings are the same for every character.}
 \label{fig:pipeline}
@@ -156,14 +167,15 @@ only) $\rightarrow$ decoder (4 frames / latent) $\rightarrow$ head track $\right
 
 \subsection{Data}
 The teacher renders clips of 20\,s to 3\,min from a still image of the character and an audio track. Video is
-re-encoded to 20\,fps at $416\times720$; we keep the full frame, since hair, ears and shoulders are part of the
+kept at the teacher's 25\,fps at $416\times720$; we keep the full frame, since hair, ears and shoulders are part of the
 character. Every 25th clip of each character and language is held out for validation.
 
 \subsection{Keyframe autoencoder}
-A convolutional VAE-style encoder~\cite{vae,ldm} maps a frame to a $16\times90\times52$ latent (stride 8). Only every
-fourth frame is encoded (keyframes, 5 latents per second); the decoder receives two consecutive keyframe latents
-$z_j, z_{j+1}$ and a phase $p\in\{0,1,2,3\}$ and renders frame $4j+p$. The step model thus runs at 5\,Hz while the
-output is 20\,fps. The autoencoder is trained for 6\,h with L1, LPIPS~\cite{lpips} and a small KL term.
+A convolutional VAE-style encoder~\cite{vae,ldm} maps a frame to a $16\times90\times52$ latent (stride 8). There is
+one latent for every fifth frame (keyframes, 5 latents per second); the decoder receives two consecutive latents
+$z_j, z_{j+1}$ and a phase $p\in\{0,1,2,3,4\}$ and renders frame $5j+p$. The step model thus runs at 5\,Hz while the
+output is 25\,fps. The encoder sees a window of frames around each keyframe (\cref{sec:window}). The autoencoder is
+trained for 6\,h with L1, LPIPS~\cite{lpips} and a small KL term.
 
 \subsection{Audio features}
 For latent $j$ (time $0.2j$\,s), a 2\,s window of 16\,kHz audio ending $0.6$\,s after $0.2j$ is encoded with the
@@ -221,6 +233,27 @@ frames, $\lVert(\hat x_{t+1}-\hat x_t)-(x_{t+1}-x_t)\rVert_1$ with the same regi
 frame-to-frame shimmer of adversarially generated texture~\cite{vid2vidtemporal}. The decoder stage takes 4\,h on
 one GPU. We refer to S1, the mouth expert and the reference decoder together as the \emph{full recipe}.
 
+\subsection{Temporal-window encoder at the native frame rate}
+\label{sec:window}
+Two choices of an earlier version of the recipe made the student's motion uneven. First, it lowered the teacher's
+25\,fps to 20\,fps, which drops every fifth frame, so that one frame step in four spans twice the time: on the Man that step carries 1.42
+times the mean mouth motion in the training target itself, and the decoder amplifies it to about 1.9. Second, a
+latent computed from the keyframe alone cannot say what happens between two keyframes; the decoder can only blend
+from one keyframe to the next, and mouth movements faster than the latent rate are lost. Raising the weight of the
+temporal loss does not help (the per-step share saturates at 1.6), because the missing motion is not in the latents.
+
+We therefore keep the teacher's frame rate and let the encoder see a window. The decoder renders five frames per
+latent interval (25\,fps at the same 5 latents per second), and the encoder receives the five frames
+$5j-2,\dots,5j+2$ around keyframe $5j$, stacked along the channel axis. Both networks are initialised from the
+keyframe autoencoder: the encoder's first convolution keeps its weights for the middle frame and starts at zero for
+the other four, and the decoder's phase channels are interpolated in time, so training starts from the keyframe
+model. The window autoencoder is trained for 2.5\,h; the latents are recomputed, S1 is fine-tuned on them for 3\,h,
+and the mouth expert (12 GPU-h) and the reference decoder (3\,h) are trained as before, with the temporal weight
+raised to 30 and a third projected discriminator on the eye box (weight 0.15). The lip-sync loss still judges
+windows at 20\,fps, the rate SyncNet was trained at, by decoding phases $0,1,3,4$ of each interval. Head tracks are
+carried over to 25\,fps. The step model is unchanged in size and rate; only the decoder renders one more frame per
+latent.
+
 \subsection{Automatic regions}
 The eye, mouth and head boxes used by the losses, the hybrid mask and stabilisation are found from the teacher
 videos without landmarks: the mouth is the maximum of the temporal-difference energy in the central part of the
@@ -259,13 +292,13 @@ autoencoder and show what the representation can reach with its original, non-ad
 
 \subsection{Main results}
 \Cref{tab:main} reports the stages of the recipe on the four new characters. S1 is stable over clips of up to three
-minutes (Keep 0.88--0.96) but soft (mean Sharp$_f$ 0.48). The mouth expert raises Sync from 0.521 to 0.673 on
-average --- to within 5\,\% of the teacher's value on the Man and the Woman, and above it on CGI and Anime --- and mouth
-motion (Dyn) from 0.56 to 0.80 of the teacher's, at unchanged Keep. The reference decoder then adds most of the
-facial detail (Sharp$_f$ 0.51 to 0.90, Sharp$_m$ 0.73 to 0.90), lowers FID from 21.8 to 7.3 and FD$_\text{DINO}$ from
-2.10 to 0.48, and raises ID to 0.990 and Keep to 0.96. PSNR and SSIM change by at most 0.4\,dB and 0.018 across the
+minutes (Keep 0.91--0.95) but soft (mean Sharp$_f$ 0.53). The mouth expert raises Sync from 0.622 to 0.744 on
+average --- above the teacher's value on all four characters --- and mouth
+motion (Dyn) from 0.65 to 0.87 of the teacher's, at unchanged Keep. The reference decoder then adds most of the
+facial detail (Sharp$_f$ 0.60 to 0.87, Sharp$_m$ 0.72 to 0.88), lowers FID from 16.0 to 7.6 and FD$_\text{DINO}$ from
+1.82 to 0.40, and raises ID to 0.990. PSNR and SSIM change by at most 0.2\,dB and 0.012 across the
 stages: with mouth, eyes and expression generated freely, these pixel-aligned measures respond little to detail. The
-full recipe exceeds the AE row in face and mouth detail on all four characters.
+full recipe exceeds the AE row in mouth detail on all four characters and in face detail on the Man, the Woman and CGI.
 \Cref{fig:stages} shows the progression on the Man.
 
 \begin{figure*}[t]
@@ -328,6 +361,20 @@ adversarial term switched on.}
 \label{fig:dloss}
 \end{figure}
 
+\paragraph{Motion smoothness.} \Cref{tab:motion} evaluates the window encoder of \cref{sec:window} on the Man.
+Motion is measured as the mean absolute difference of consecutive frames in the mouth box after a Gaussian blur
+($\sigma=2.5$\,px), which removes texture noise and leaves the movement of the lips. With the decoder on true
+latents, the keyframe encoder gives 0.56 of the mean motion on the first step of an interval and 1.42 on the third,
+at 0.58 of the teacher's speed: the unevenness is a property of the representation, before any audio model is
+involved. The window encoder brings all five steps to 0.90--1.09 and the speed to 0.93, and raises the reconstruction
+PSNR on these clips from 34.5 to 42.4\,dB. Free-running from audio, the full recipe on keyframe latents at 25\,fps
+still jumps into each keyframe (1.26 on step 5) and moves the mouth at 0.70 of the teacher's speed. On window
+latents, S1 alone is already even (0.91--1.10) but slow (0.64), the mouth expert raises the speed to 0.84, and the
+reference decoder restores detail (Sharp$_m$ 0.32 to 0.79) while leaving the five steps within 0.96--1.04, the range
+of the teacher itself (0.96--1.06). \Cref{tab:main,tab:lang,tab:spread} and the PyTorch speed in \cref{tab:speed} are measured with this window variant at 25\,fps; the ablations (\cref{tab:dec,tab:stab,tab:interp}), the presenters (\cref{tab:mr}) and the comparison with open-source methods use the earlier keyframe variant at 20\,fps.
+
+\input{tables/motion.tex}
+
 \paragraph{Interpolation of the head warps.}
 \label{sec:interp}
 \Cref{tab:interp} measures how much detail (Laplacian variance relative to the original frame) survives aligning a
@@ -362,8 +409,8 @@ on the new characters it raises detail and lowers FID at the same time (\cref{ta
 
 \subsection{Speed and deployment}
 \Cref{tab:speed} lists model sizes and speed. Generation is causal with a fixed 0.6\,s audio look-ahead. Compiled
-with TensorRT (step model and mouth expert INT8, decoder and audio encoder FP16), one latent (four frames) takes
-3.5--3.9\,ms on an H200; an RTX A6000 sustains 44 and an H200 56 simultaneous real-time streams. The teacher needed
+with TensorRT (step model and mouth expert INT8, decoder and audio encoder FP16), one latent takes
+3.5--3.9\,ms on an H200 (measured with four frames per latent; the 25\,fps decoder renders five); an RTX A6000 sustains 44 and an H200 56 simultaneous real-time streams. The teacher needed
 about 7.5 H200-seconds per second of video for the renders used here.
 
 \input{tables/speed.tex}
@@ -372,8 +419,14 @@ about 7.5 H200-seconds per second of video for the renders used here.
 A diffusion talking-head model can be distilled into a small, real-time, autoregressive avatar of one character with
 a recipe that does not change from character to character. The main steps were to train one student per character on
 head-stabilised frames with detail-preserving warps, to separate the stable rollout from the expressive mouth, and to
-let a decoder that knows the character's appearance be judged by frozen self-supervised features. The pipeline runs
+let a decoder that knows the character's appearance be judged by frozen self-supervised features. Motion becomes as
+even as the teacher's once the latents are computed from a window of frames at the teacher's own frame rate. The pipeline runs
 end to end, from teacher renders to a deployable model, without manual steps.
+
+\section*{Author contributions}
+A.P. conceived the method, implemented it, ran the experiments and wrote the paper. M.M. produced the teacher
+videos with InfiniteTalk.
+% TODO (authors): contributions of E.S., V.T. and A.A.; e-mail of the corresponding author in the title block.
 
 {\small
 \bibliographystyle{abbrvnat}

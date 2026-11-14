@@ -8,7 +8,7 @@
 \caption{Hyper-parameters of the recipe (identical for every character).}\label{tab:hyper}
 \resizebox{\textwidth}{!}{\begin{tabular}{lll}\toprule
 Stage & Setting & Value\\\midrule
-Data & frames / latent grid / keyframes & $416\times720$, 20 fps / $16\times90\times52$ / every 4th frame\\
+Data & frames / latent grid / keyframes & $416\times720$, 25 fps / $16\times90\times52$ / every 5th frame (encoder window 5 frames)\\
 Autoencoder & time, batch, lr, losses & 6 h, 16, $3\cdot10^{-4}$, L1 + 0.5 LPIPS + $10^{-4}$ KL\\
 Audio & encoder, window, look-ahead, tokens & Whisper-tiny, 2 s, 0.6 s, $40\times384$\\
 SyncNet & video / audio window, time & 5 frames (250 ms) / 450 ms, 3 h, batch 64, lr $3\cdot10^{-4}$\\
@@ -42,14 +42,14 @@ detail head stabilisation, the automatic regions, one training step of the refer
 \kw{Input:} teacher clips $\{(V_i, a_i, c_i, \ell_i)\}$ (video, 16\,kHz audio, character, language)\\
 \kw{Output:} per character $c$: step model $S_c$, mouth expert $M_c$, decoder $D_c$, head tracks $\mathcal{T}_c$
 \begin{enumerate}[leftmargin=1.6em,itemsep=0pt,topsep=2pt,label=\arabic*:]
-\item Re-encode every $V_i$ to 20\,fps, $416\times720$; hold out every 25th clip per (character, language). \cm{prep}
+\item Keep every $V_i$ at 25\,fps, $416\times720$; hold out every 25th clip per (character, language). \cm{prep}
 \item Find eye, mouth and head boxes of every $c$ (Algorithm~3). \cm{regions}
-\item Train the keyframe autoencoder $(E, D^{0})$ on frames of all characters: $\hat x_{4j+p}=D^0(E(x_{4j}),E(x_{4j+4}),p)$,
+\item Train the window autoencoder $(E, D^{0})$ on frames of all characters, $w_j=(x_{5j-2},\dots,x_{5j+2})$: $\hat x_{5j+p}=D^0(E(w_j),E(w_{j+1}),p)$,
       loss $\lVert\hat x-x\rVert_1+0.5\,\mathrm{LPIPS}+10^{-4}\mathrm{KL}$. \cm{ae, 6 h}
 \item Whisper-tiny features $f_j\in\mathbb{R}^{40\times384}$ of every latent $j$ (window $[0.2j-1.4, 0.2j+0.6]$\,s, last 40 frames). \cm{audio}
 \item Train SyncNet on teacher mouth crops (5 frames) vs.\ audio (450\,ms), contrastive. \cm{syncnet, 3 h}
 \item \kw{for} $c\in\mathcal{C}$: estimate head tracks $\mathcal{T}_c$ and aligned clips $\tilde V_i$ (Algorithm~2). \cm{stab}
-\item Latents $z^{(i)}_j=E(\tilde x^{(i)}_{4j})$; per-channel statistics; canonical latent $\bar z_c$ = mean of first latents of $c$. \cm{latents}
+\item Latents $z^{(i)}_j=E(\tilde w^{(i)}_{j})$; per-channel statistics; canonical latent $\bar z_c$ = mean of first latents of $c$. \cm{latents}
 \item \kw{for} $c\in\mathcal{C}$ \kw{(in parallel)}:
   \begin{enumerate}[leftmargin=1.4em,itemsep=0pt,topsep=0pt,label=\alph*:]
   \item \kw{S1.} Train $S_c$: history $h=z_{j-8:j}$ (+ $\mathcal{N}(0,0.05^2)$), unroll 4 own predictions
@@ -173,7 +173,7 @@ and head (white) boxes for the Man, the Woman, CGI and Anime.}
 \Cref{tab:lang} splits the results by language. The stages order in the same way in Serbian and in English, and the
 student's Sync follows the teacher's in each language. \Cref{tab:spread} gives the spread over clips: the gain of
 the mouth expert in Sync exceeds three standard deviations on every character, and the gain of the reference
-decoder in Sharp$_f$ exceeds three standard deviations on the Man, the Woman and CGI and two on Anime.
+decoder in Sharp$_f$ exceeds three standard deviations on the Man and the Woman, two on CGI and one on Anime.
 \Cref{fig:app-sharp} plots the detail of the head box over time for the three stages.
 
 \input{tables/lang.tex}

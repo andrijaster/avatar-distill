@@ -15,7 +15,10 @@ CH4 = ["covek", "zena", "cgi", "anime"]
 
 def load(rel):
     p = os.path.join(D, rel)
-    return json.load(open(p)) if os.path.exists(p) else {}
+    d = json.load(open(p)) if os.path.exists(p) else {}
+    if "M" in d and "S1M" not in d:          # the 25 fps window-encoder runs name the mouth-expert stage "M"
+        d["S1M"] = d["M"]
+    return d
 
 
 def get(rel, lab, ch):
@@ -60,6 +63,9 @@ def write(name, s):
 # ------------------------------------------------------------------ which files hold what
 V2 = all(os.path.exists(os.path.join(D, f"stab2_{c}/results/paper/{c}.json")) for c in CH4)
 MAIN = {c: (f"stab2_{c}/results/paper/{c}.json" if V2 else f"stab_{c}/results/paper/{c}.json") for c in CH4}
+W5 = all(os.path.exists(os.path.join(D, f"win5/win5_{c}.json")) for c in CH4)
+if W5:                                       # final recipe: window encoder at the teacher's 25 fps
+    MAIN = {c: f"win5/win5_{c}.json" for c in CH4}
 
 # ------------------------------------------------------------------ data
 idx = {"milica": (423, 7.24, 18, 0.34), "rastko": (419, 7.57, 18, 0.36), "covek": (202, 3.83, 8, 0.16),
@@ -73,7 +79,7 @@ for c in ["rastko", "milica"] + CH4:
     w = f"{wander[c][0]:.1f} $\\rightarrow$ {wander[c][1]:.1f}" if c in wander else "--"
     rows.append(f"{NAME[c]} & {src[c]} & {n} / {h:.2f} & {nv} / {hv:.2f} & {w}\\\\")
 write("data.tex", r"""\begin{table}[t]\centering\small\setlength{\tabcolsep}{3pt}
-\caption{Teacher data per character (InfiniteTalk renders, Serbian + English, 20\,fps, $416\times720$). Wander: mean
+\caption{Teacher data per character (InfiniteTalk renders, Serbian + English, 25\,fps, $416\times720$). Wander: mean
 absolute deviation of a frame from the clip's mean frame (upper two thirds, 0--255) before $\rightarrow$ after head
 stabilisation.}\label{tab:data}
 \resizebox{\columnwidth}{!}{\begin{tabular}{llccc}\toprule

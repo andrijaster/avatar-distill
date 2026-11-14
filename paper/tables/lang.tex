@@ -3,45 +3,45 @@
 own SyncNet confidence on the same clips. The presenters use the earlier recipe of \cref{tab:mr}.}\label{tab:lang}
 \begin{tabular}{lcccccccccc}\toprule
 Model & Sharp$_f$\up & Sharp$_m$\up & LPIPS\down & SSIM\up & Sync\up & Sync$_T$ & Lip-r\up & Dyn & Flick. & ID\up\\\midrule
-\multicolumn{11}{l}{\emph{Man, Serbian (3 clips, 3.9 min)}}\\
-S1 & 0.42 & 0.40 & 0.129 & \textbf{0.905} & 0.589 & 0.742 & 0.76 & 0.52 & 0.36 & 0.967\\
-+ mouth expert & 0.47 & 0.73 & 0.125 & 0.904 & \textbf{0.719} & 0.742 & 0.77 & 0.71 & 0.36 & 0.971\\
-full recipe & \textbf{0.92} & \textbf{0.94} & \textbf{0.084} & 0.890 & 0.716 & 0.742 & \textbf{0.78} & 0.74 & 0.66 & \textbf{0.980}\\
+\multicolumn{11}{l}{\emph{Man, Serbian (3 clips, 4.8 min)}}\\
+S1 & 0.50 & 0.36 & 0.118 & \textbf{0.906} & 0.696 & 0.741 & 0.82 & 0.57 & 0.43 & 0.968\\
++ mouth expert & 0.62 & 0.62 & 0.111 & 0.904 & \textbf{0.789} & 0.741 & \textbf{0.83} & 0.77 & 0.65 & 0.973\\
+full recipe & \textbf{1.00} & \textbf{0.96} & \textbf{0.084} & 0.893 & 0.783 & 0.741 & \textbf{0.83} & 0.79 & 0.65 & \textbf{0.983}\\
 \midrule
-\multicolumn{11}{l}{\emph{Man, English (4 clips, 5.5 min)}}\\
-S1 & 0.43 & 0.44 & 0.114 & \textbf{0.917} & 0.602 & 0.750 & 0.72 & 0.52 & 0.39 & 0.972\\
-+ mouth expert & 0.48 & 0.73 & 0.110 & 0.915 & \textbf{0.726} & 0.750 & 0.74 & 0.70 & 0.39 & 0.977\\
-full recipe & \textbf{0.91} & \textbf{0.95} & \textbf{0.069} & 0.903 & \textbf{0.726} & 0.750 & \textbf{0.75} & 0.74 & 0.66 & \textbf{0.985}\\
+\multicolumn{11}{l}{\emph{Man, English (4 clips, 6.9 min)}}\\
+S1 & 0.53 & 0.41 & 0.103 & \textbf{0.917} & 0.712 & 0.750 & 0.78 & 0.58 & 0.47 & 0.972\\
++ mouth expert & 0.64 & 0.64 & 0.098 & 0.915 & \textbf{0.799} & 0.750 & \textbf{0.80} & 0.79 & 0.67 & 0.977\\
+full recipe & \textbf{0.98} & \textbf{0.97} & \textbf{0.071} & 0.905 & 0.792 & 0.750 & \textbf{0.80} & 0.81 & 0.68 & \textbf{0.986}\\
 \midrule
-\multicolumn{11}{l}{\emph{Woman, Serbian (5 clips, 1.9 min)}}\\
-S1 & 0.39 & 0.49 & 0.106 & \textbf{0.895} & 0.607 & 0.766 & 0.82 & 0.53 & 0.44 & 0.979\\
-+ mouth expert & 0.42 & 0.77 & 0.104 & 0.894 & 0.739 & 0.766 & 0.82 & 0.73 & 0.45 & 0.982\\
-full recipe & \textbf{1.01} & \textbf{0.97} & \textbf{0.065} & 0.877 & \textbf{0.740} & 0.766 & \textbf{0.83} & 0.78 & 0.71 & \textbf{0.991}\\
+\multicolumn{11}{l}{\emph{Woman, Serbian (5 clips, 2.3 min)}}\\
+S1 & 0.46 & 0.53 & 0.107 & \textbf{0.892} & 0.676 & 0.766 & 0.85 & 0.60 & 0.52 & 0.980\\
++ mouth expert & 0.57 & 0.80 & 0.103 & 0.891 & \textbf{0.789} & 0.766 & \textbf{0.87} & 0.79 & 0.70 & 0.982\\
+full recipe & \textbf{0.95} & \textbf{0.88} & \textbf{0.073} & 0.880 & 0.783 & 0.766 & \textbf{0.87} & 0.78 & 0.68 & \textbf{0.991}\\
 \midrule
-\multicolumn{11}{l}{\emph{Woman, English (5 clips, 6.9 min)}}\\
-S1 & 0.37 & 0.46 & 0.104 & \textbf{0.895} & 0.608 & 0.763 & 0.75 & 0.52 & 0.44 & 0.981\\
-+ mouth expert & 0.40 & 0.75 & 0.102 & 0.894 & \textbf{0.754} & 0.763 & \textbf{0.76} & 0.75 & 0.44 & 0.983\\
-full recipe & \textbf{0.97} & \textbf{0.93} & \textbf{0.062} & 0.877 & \textbf{0.754} & 0.763 & \textbf{0.76} & 0.80 & 0.73 & \textbf{0.991}\\
+\multicolumn{11}{l}{\emph{Woman, English (5 clips, 8.6 min)}}\\
+S1 & 0.47 & 0.51 & 0.101 & \textbf{0.893} & 0.690 & 0.764 & 0.75 & 0.61 & 0.53 & 0.981\\
++ mouth expert & 0.56 & 0.76 & 0.097 & 0.891 & \textbf{0.806} & 0.764 & \textbf{0.78} & 0.82 & 0.73 & 0.984\\
+full recipe & \textbf{0.91} & \textbf{0.84} & \textbf{0.068} & 0.882 & 0.800 & 0.764 & \textbf{0.78} & 0.80 & 0.70 & \textbf{0.992}\\
 \midrule
-\multicolumn{11}{l}{\emph{CGI, Serbian (3 clips, 3.9 min)}}\\
-S1 & 0.54 & 0.29 & 0.110 & \textbf{0.861} & 0.554 & 0.696 & 0.65 & 0.51 & 0.46 & 0.977\\
-+ mouth expert & 0.57 & 0.69 & 0.107 & 0.860 & 0.705 & 0.696 & 0.65 & 0.70 & 0.47 & 0.978\\
-full recipe & \textbf{0.88} & \textbf{0.87} & \textbf{0.079} & 0.845 & \textbf{0.718} & 0.696 & \textbf{0.67} & 0.75 & 0.75 & \textbf{0.987}\\
+\multicolumn{11}{l}{\emph{CGI, Serbian (3 clips, 4.8 min)}}\\
+S1 & 0.55 & 0.37 & 0.105 & \textbf{0.855} & 0.697 & 0.696 & 0.71 & 0.75 & 0.54 & 0.975\\
++ mouth expert & 0.63 & 0.68 & 0.102 & 0.854 & \textbf{0.782} & 0.696 & \textbf{0.72} & 0.87 & 0.71 & 0.978\\
+full recipe & \textbf{0.82} & \textbf{0.85} & \textbf{0.084} & 0.844 & 0.778 & 0.696 & \textbf{0.72} & 0.85 & 0.75 & \textbf{0.987}\\
 \midrule
-\multicolumn{11}{l}{\emph{CGI, English (4 clips, 5.5 min)}}\\
-S1 & 0.54 & 0.32 & 0.108 & \textbf{0.862} & 0.550 & 0.707 & 0.62 & 0.51 & 0.48 & 0.978\\
-+ mouth expert & 0.57 & 0.72 & 0.105 & 0.861 & 0.698 & 0.707 & 0.64 & 0.70 & 0.48 & 0.980\\
-full recipe & \textbf{0.88} & \textbf{0.87} & \textbf{0.078} & 0.847 & \textbf{0.714} & 0.707 & \textbf{0.67} & 0.75 & 0.77 & \textbf{0.988}\\
+\multicolumn{11}{l}{\emph{CGI, English (4 clips, 6.9 min)}}\\
+S1 & 0.57 & 0.42 & 0.101 & \textbf{0.858} & 0.690 & 0.710 & 0.73 & 0.76 & 0.55 & 0.976\\
++ mouth expert & 0.64 & 0.72 & 0.098 & 0.857 & \textbf{0.774} & 0.710 & \textbf{0.75} & 0.88 & 0.72 & 0.978\\
+full recipe & \textbf{0.84} & \textbf{0.87} & \textbf{0.081} & 0.847 & 0.771 & 0.710 & \textbf{0.75} & 0.86 & 0.76 & \textbf{0.988}\\
 \midrule
-\multicolumn{11}{l}{\emph{Anime, Serbian (5 clips, 3.9 min)}}\\
-S1 & 0.56 & 0.64 & 0.090 & \textbf{0.815} & 0.367 & 0.473 & \textbf{0.41} & 0.71 & 0.51 & 0.990\\
-+ mouth expert & 0.57 & 0.73 & 0.087 & \textbf{0.815} & \textbf{0.545} & 0.473 & \textbf{0.41} & 1.04 & 0.51 & 0.993\\
-full recipe & \textbf{0.80} & \textbf{0.84} & \textbf{0.079} & 0.812 & 0.529 & 0.473 & 0.39 & 1.13 & 0.71 & \textbf{0.996}\\
+\multicolumn{11}{l}{\emph{Anime, Serbian (5 clips, 4.8 min)}}\\
+S1 & 0.54 & 0.67 & 0.082 & \textbf{0.806} & 0.430 & 0.468 & \textbf{0.43} & 0.68 & 0.50 & 0.995\\
++ mouth expert & 0.56 & 0.78 & 0.081 & 0.805 & \textbf{0.610} & 0.468 & \textbf{0.43} & 1.00 & 0.58 & 0.996\\
+full recipe & \textbf{0.70} & \textbf{0.84} & \textbf{0.077} & 0.803 & 0.578 & 0.468 & 0.40 & 0.93 & 0.60 & \textbf{0.998}\\
 \midrule
-\multicolumn{11}{l}{\emph{Anime, English (5 clips, 6.9 min)}}\\
-S1 & 0.59 & 0.65 & 0.086 & \textbf{0.822} & 0.306 & 0.438 & 0.38 & 0.66 & 0.55 & 0.989\\
-+ mouth expert & 0.60 & 0.72 & 0.083 & \textbf{0.822} & \textbf{0.503} & 0.438 & \textbf{0.39} & 1.04 & 0.55 & 0.992\\
-full recipe & \textbf{0.82} & \textbf{0.84} & \textbf{0.076} & 0.819 & 0.486 & 0.438 & 0.35 & 1.12 & 0.79 & \textbf{0.996}\\
+\multicolumn{11}{l}{\emph{Anime, English (5 clips, 8.6 min)}}\\
+S1 & 0.58 & 0.67 & 0.075 & \textbf{0.819} & 0.391 & 0.433 & \textbf{0.46} & 0.66 & 0.53 & 0.995\\
++ mouth expert & 0.60 & 0.76 & 0.074 & 0.818 & \textbf{0.598} & 0.433 & 0.43 & 1.03 & 0.62 & 0.996\\
+full recipe & \textbf{0.73} & \textbf{0.83} & \textbf{0.071} & 0.815 & 0.557 & 0.433 & 0.40 & 0.92 & 0.63 & \textbf{0.998}\\
 \midrule
 \multicolumn{11}{l}{\emph{Presenter M, Serbian (8 clips, 12.7 min)}}\\
 L1 & 0.76 & 0.50 & 0.025 & 0.948 & 0.672 & 0.707 & 0.37 & 0.56 & 0.65 & 0.991\\
