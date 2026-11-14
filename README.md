@@ -37,7 +37,22 @@ Speed: about 13x real time in PyTorch on one H200 (RTF 0.074), 18 M parameters i
 
 ## Samples
 
-15-second excerpts of held-out clips in `samples/` (left: InfiniteTalk teacher, right: ours):
+Held-out clips, left: InfiniteTalk teacher, right: ours. The previews below are silent loops; the table links the
+15-second clips with sound in `samples/`.
+
+| Man | Woman | CGI | Anime |
+|---|---|---|---|
+| ![Man](samples/preview/ours_covek.webp) | ![Woman](samples/preview/ours_zena.webp) | ![CGI](samples/preview/ours_cgi.webp) | ![Anime](samples/preview/ours_anime.webp) |
+
+Keyframe encoder at 20 fps against the window encoder at 25 fps:
+
+![20 fps against 25 fps](samples/preview/man_20fps_vs_25fps.webp)
+
+Teacher, ours, Wav2Lip, MuseTalk, LatentSync, Ditto:
+
+![methods](samples/preview/methods_covek.webp)
+
+Clips with sound:
 
 | | English | Serbian |
 |---|---|---|
