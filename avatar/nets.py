@@ -38,9 +38,9 @@ class Res(nn.Module):
 
 # ---------------------------------------------------------------- autoencoder
 class Encoder(nn.Module):
-    def __init__(self, ch=(64, 128, 256, 256)):
+    def __init__(self, ch=(64, 128, 256, 256), win=1):
         super().__init__()
-        layers = [nn.Conv2d(3, ch[0], 3, padding=1)]
+        layers = [nn.Conv2d(3 * win, ch[0], 3, padding=1)]
         for a, b in zip(ch[:-1], ch[1:]):
             layers += [Res(a), Res(a), nn.Conv2d(a, b, 3, stride=2, padding=1)]
         layers += [Res(ch[-1]), Res(ch[-1]), gn(ch[-1]), nn.SiLU(), nn.Conv2d(ch[-1], 2 * LC, 3, padding=1)]
@@ -69,9 +69,9 @@ class Decoder(nn.Module):
     """(z_a, z_b, phase) -> frame (the 4 frames between two keyframe latents).
     cdim > 0: also a colour code (ColorEnc), mixed in with FiLM (scale and shift per channel) at every stage."""
 
-    def __init__(self, w=96, cdim=0, nref=0):
+    def __init__(self, w=96, cdim=0, nref=0, nph=4):
         super().__init__()
-        self.cdim, self.nref = cdim, nref
+        self.cdim, self.nref, self.nph = cdim, nref, nph
         if nref:                                # still image of each character (aligned frames: same place as the face)
             self.register_buffer("refimg", torch.zeros(nref, 3, LH * 8, LW * 8))
             self.r_full = nn.Sequential(nn.Conv2d(3, 16, 3, padding=1), nn.SiLU())
@@ -85,7 +85,7 @@ class Decoder(nn.Module):
             self.film = nn.ModuleList([nn.Linear(cdim, 2 * c) for c in (w, w // 2, w // 4)])
             for f in self.film:
                 nn.init.zeros_(f.weight), nn.init.zeros_(f.bias)
-        self.inp = nn.Conv2d(2 * LC + 4, w, 3, padding=1)
+        self.inp = nn.Conv2d(2 * LC + nph, w, 3, padding=1)
         self.low = nn.Sequential(Res(w), Res(w))
         self.up1 = nn.Sequential(nn.Conv2d(w, w // 2 * 4, 3, padding=1), nn.PixelShuffle(2))
         self.mid = Res(w // 2)
@@ -101,7 +101,7 @@ class Decoder(nn.Module):
 
     def forward(self, za, zb, phase, color=None, ci=None):
         """phase [B] long 0..3, color [B,cdim] (only when cdim > 0), ci [B] long character (only when nref > 0)."""
-        p = F.one_hot(phase, 4).to(za.dtype)[:, :, None, None].expand(-1, -1, za.shape[2], za.shape[3])
+        p = F.one_hot(phase, self.nph).to(za.dtype)[:, :, None, None].expand(-1, -1, za.shape[2], za.shape[3])
         x = self._film(self.low(self.inp(torch.cat([za, zb, p], 1))), 0, color)
         if self.nref:
             r1 = self.r_full(self.refimg[ci].to(x.dtype))
@@ -113,6 +113,38 @@ class Decoder(nn.Module):
         x = self._film(self.mid(self.up1(x)), 1, color)
         x = self._film(self.hi(self.up2(x)), 2, color)
         return torch.sigmoid(self.out(x))
+
+
+def expand_window(sd, win):
+    """Encoder weights for one frame -> a window of win frames: the old weights go to the middle frame, the other
+    frames start at zero, so the encoder starts as the old one."""
+    w = sd["net.0.weight"]
+    if w.shape[1] == 3 * win:
+        return sd
+    new = torch.zeros(w.shape[0], 3 * win, *w.shape[2:], dtype=w.dtype, device=w.device)
+    new[:, 3 * (win // 2):3 * (win // 2) + 3] = w
+    sd = dict(sd)
+    sd["net.0.weight"] = new
+    return sd
+
+
+def expand_phases(sd, nph):
+    """Decoder weights trained with another number of phases -> nph phases: the phase channels of the first conv
+    are interpolated in time (phase p of nph sits at p/nph of the way between two keyframes)."""
+    w = sd["inp.weight"]
+    old = w.shape[1] - 2 * LC
+    if old == nph:
+        return sd
+    ph = w[:, 2 * LC:]
+    new = []
+    for p in range(nph):
+        t = p * old / nph
+        i, f = min(int(t), old - 1), t - min(int(t), old - 1)
+        j = min(i + 1, old - 1)
+        new.append(ph[:, i] * (1 - f) + ph[:, j] * f)
+    sd = dict(sd)
+    sd["inp.weight"] = torch.cat([w[:, :2 * LC], torch.stack(new, 1)], 1)
+    return sd
 
 
 # ---------------------------------------------------------------- step

@@ -19,7 +19,8 @@ import torch.nn.functional as F
 from torch.utils.data import DataLoader
 
 from config import CHARS, HIST, LC, LH, LW, MODELS, Clock, hybrid_masks, logger
-from nets import Decoder, Disc, make_step
+from nets import Decoder, Disc, make_step, expand_phases
+from config import NPH, endless
 from step import Stats
 from step3 import Samples, boxes
 
@@ -40,6 +41,9 @@ def main():
     ap.add_argument("--gan-face", type=float, default=0.0,
                     help="hinge GAN on the whole frame (two patch discriminators, full size + half, as ae.py gan): texture")
     ap.add_argument("--gan-start", type=int, default=1000)
+    ap.add_argument("--temporal-pool", type=int, default=1,
+                    help="temporal loss on frames averaged over NxN pixels: film grain (different in every frame, cannot be "
+                         "predicted) averages out and the loss sees the motion, not the noise")
     ap.add_argument("--temporal", type=float, default=0.0,
                     help="anti-flicker: L1 between the change fake(t)->fake(t+1) and real(t)->real(t+1), same region"
                          " weights as the pixel loss (eyes 3, mouth --mouth-w)")
@@ -52,6 +56,7 @@ def main():
     ap.add_argument("--gan-dino", choices=("", "small", "base"), default="",
                     help="--gan-face discriminator = trainable heads on frozen DINOv3 features (ddisc.py) instead of"
                          " the two PatchGANs")
+    ap.add_argument("--gan-dino-eyes", type=float, default=0.0, help="weight of a DINOv3 discriminator on the eye box (2x)")
     ap.add_argument("--gan-dino-mouth", type=float, default=0.0,
                     help="weight of a second DINOv3 discriminator on the mouth box (2x upscaled), same backbone")
     ap.add_argument("--teacher-share", type=float, default=0.25,
@@ -77,15 +82,15 @@ def main():
         mask = hybrid_masks().to(dev)                     # [n_chars,1,LH,LW]
     dck = torch.load(a.ae, map_location=dev)
     nref = dck["cfg"].get("nref", 0) or (len(CHARS) if a.ref else 0)
-    dec = Decoder(dck["cfg"]["dec"], nref=nref).to(dev)
-    miss = dec.load_state_dict(dck["dec"], strict=False)
+    dec = Decoder(dck["cfg"]["dec"], nref=nref, nph=NPH).to(dev)
+    miss = dec.load_state_dict(expand_phases(dck["dec"], NPH), strict=False)
     assert all(k.startswith(("refimg", "r_", "j_", "refine")) for k in miss.missing_keys) and not miss.unexpected_keys, miss
     if nref and "refimg" in miss.missing_keys:
         from torchvision.io import read_image        # not cv2 here: cv2 used before the DataLoader forks -> segfault
         from config import DATA
         for i, ch in enumerate(CHARS):
             dec.refimg[i] = read_image(str(DATA / f"ref_{ch}.png"))[:3].float().to(dev) / 255
-    cfg_out = dict(dck["cfg"], nref=nref)
+    cfg_out = dict(dck["cfg"], nref=nref, nph=NPH)
     import lpips
     perc = lpips.LPIPS(net="vgg", verbose=False).to(dev).eval().requires_grad_(False)
     disc = Disc(half=False).to(dev) if a.gan_mouth else None
@@ -100,6 +105,8 @@ def main():
             dfs, dcrop, dw = dfs + [DinoDisc(bb).to(dev)], dcrop + ["head"], dw + [a.gan_face]
         if a.gan_dino_mouth:
             dfs, dcrop, dw = dfs + [DinoDisc(bb).to(dev)], dcrop + ["mouth2"], dw + [a.gan_dino_mouth]
+        if a.gan_dino_eyes:
+            dfs, dcrop, dw = dfs + [DinoDisc(bb).to(dev)], dcrop + ["eyes2"], dw + [a.gan_dino_eyes]
     elif a.gan_face:
         dfs, dcrop, dw = [Disc(half=False, sn=sn).to(dev), Disc(half=True, sn=sn).to(dev)], ["head"] * 2, [a.gan_face] * 2
     opt_f = torch.optim.AdamW([q for d in dfs for q in d.parameters()], lr=a.d_lr, betas=(0.5, 0.99)) if dfs else None
@@ -139,14 +146,19 @@ def main():
     def mouth2(img, ci):
         return F.interpolate(mouth(img, ci), scale_factor=2, mode="bilinear", align_corners=False)
 
-    CROP = dict(head=head, mouth2=mouth2)
+    def eyes2(img, ci):
+        e = torch.stack([img[b, :, B_[c]["eye"][0]:B_[c]["eye"][1], B_[c]["eye"][2]:B_[c]["eye"][3]]
+                         for b, c in enumerate(ci.tolist())])
+        return F.interpolate(e, scale_factor=2, mode="bilinear", align_corners=False)
+
+    CROP = dict(head=head, mouth2=mouth2, eyes2=eyes2)
 
     def save(path, extra=None):
         d = dict(cfg=cfg_out, enc=dck["enc"], dec=dec.state_dict(), step=step, elapsed=clock.elapsed)
         torch.save(dict(d, **(extra or {})), path)
 
     K = a.unroll
-    dl = iter(DataLoader(Samples(K, 4242 + sum(map(ord, a.tag)), pairs=a.temporal > 0), batch_size=a.bs, num_workers=a.workers,
+    dl = endless(DataLoader(Samples(K, 4242 + sum(map(ord, a.tag)), pairs=a.temporal > 0), batch_size=a.bs, num_workers=a.workers,
                          pin_memory=True, prefetch_factor=4))
     clock, t_save, hist = Clock(a.hours, elapsed), time.time(), []
     gen = torch.Generator().manual_seed(7)
@@ -184,10 +196,11 @@ def main():
                 Z = torch.stack(zs, 1).float()
                 phf = ph.flatten()
                 bb = torch.arange(B, device=dev).repeat_interleave(K)
-                ia = torch.arange(K, device=dev).repeat(B) + (phf == 3).long()
-                fake2 = dec(Z[bb, ia], Z[bb, ia + 1], (phf + 1) % 4, ci=cik).float()
+                ia = torch.arange(K, device=dev).repeat(B) + (phf == NPH - 1).long()
+                fake2 = dec(Z[bb, ia], Z[bb, ia + 1], (phf + 1) % NPH, ci=cik).float()
                 real2 = nxt[0].to(dev).float().flatten(0, 1) / 255
-                l_tmp = (((fake2 - fake) - (real2 - real)).abs() * pw[cik]).mean()
+                dd = ((fake2 - fake) - (real2 - real)) * pw[cik]
+                l_tmp = (F.avg_pool2d(dd, a.temporal_pool) if a.temporal_pool > 1 else dd).abs().mean()
             l_perc = perc(fake * 2 - 1, real * 2 - 1).mean()
             fm, rm = mouth(fake, cik), mouth(real, cik)
             l_pm = perc(F.interpolate(fm, scale_factor=2, mode="bilinear") * 2 - 1,

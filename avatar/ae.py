@@ -22,8 +22,15 @@ import numpy as np
 import torch
 from torch.utils.data import DataLoader, IterableDataset
 
-from config import CHARS, MODELS, REGIONS, SIZE, SIZES, Clock, H, W, frames_path, logger, px, videos
-from nets import ColorEnc, Decoder, Disc, Encoder
+from config import endless, CHARS, MODELS, NPH, REGIONS, SIZE, SIZES, WIN, Clock, H, W, frames_path, logger, px, videos
+from nets import ColorEnc, Decoder, Disc, Encoder, expand_phases, expand_window
+
+P = WIN // 2                    # frames the encoder sees on each side of the keyframe
+T = NPH + 2 * P + 1             # frames of one sample: key-P .. key+NPH+P
+
+
+def n_frames(v):
+    return v["frames"] * NPH // 4   # index.json counts the 20 fps frames
 
 
 def read_frames(path, start, n):
@@ -51,10 +58,11 @@ class Clips(IterableDataset):
         cv2.setNumThreads(1)
         while True:
             v = rng.choice(self.vids)
-            start = rng.randrange(0, max(1, v["frames"] - 41)) // 4 * 4
-            fr = read_frames(frames_path(v), start, 41)
-            for k in range(0, len(fr) - 4, 4):
-                yield CHARS.index(v["character"]), torch.from_numpy(np.stack(fr[k:k + 5])).permute(0, 3, 1, 2)
+            run = 10 * NPH + 2 * P + 1
+            start = rng.randrange(1, max(2, (n_frames(v) - run) // NPH)) * NPH
+            fr = read_frames(frames_path(v), start - P, run)
+            for k in range(0, len(fr) - T + 1, NPH):
+                yield CHARS.index(v["character"]), torch.from_numpy(np.stack(fr[k:k + T])).permute(0, 3, 1, 2)
 
 
 def weight_map():
@@ -91,8 +99,8 @@ def color_jitter(x, p):
 def val_clips(n=32):
     out, rng = [], random.Random(1)
     for v in videos("val")[:n]:
-        fr = read_frames(frames_path(v), rng.randrange(0, max(1, v["frames"] - 41)) // 4 * 4, 5)
-        if len(fr) == 5:
+        fr = read_frames(frames_path(v), rng.randrange(1, max(2, (n_frames(v) - T) // NPH)) * NPH - P, T)
+        if len(fr) == T:
             out.append(torch.from_numpy(np.stack(fr)).permute(0, 3, 1, 2))
     return out
 
@@ -110,6 +118,7 @@ def main():
     ap.add_argument("--eval-every", type=float, default=1800)
     ap.add_argument("--workers", type=int, default=16)
     ap.add_argument("--color-aug", type=float, default=0.0, help="probability of a random colour change per sample")
+    ap.add_argument("--init", default="", help="start from this AE checkpoint (one-frame encoder / other phase count are expanded)")
     ap.add_argument("--name", default="", help="checkpoint / log name (default ae_<phase>)")
     ap.add_argument("--color-latent", type=int, default=0, help="size of the colour code (0 = none; base only)")
     a = ap.parse_args()
@@ -126,7 +135,11 @@ def main():
     if cdim:
         assert base, "--color-latent: base only"
         cfg["cdim"] = cdim
-    enc, dec = Encoder().to(dev), Decoder(cfg["dec"], cdim).to(dev)
+    cfg["nph"], cfg["win"] = NPH, WIN
+    enc, dec = Encoder(win=WIN).to(dev), Decoder(cfg["dec"], cdim, nph=NPH).to(dev)
+    if a.init:
+        s = torch.load(a.init, map_location=dev)
+        enc.load_state_dict(expand_window(s["enc"], WIN)), dec.load_state_dict(expand_phases(s["dec"], NPH))
     cenc = ColorEnc(cdim).to(dev) if cdim else None
     ds = [Disc(half=False).to(dev), Disc(half=True).to(dev)]
     last = MODELS / f"{name}_last.pt"
@@ -160,7 +173,7 @@ def main():
     wmap = weight_map().to(dev)
     train = videos("train")
     say(f"snimaka: trening {len(train)}, validacija {len(videos('val'))}")
-    dl = iter(DataLoader(Clips(train, seed=0 if base else 11), batch_size=a.bs, num_workers=a.workers,
+    dl = endless(DataLoader(Clips(train, seed=0 if base else 11), batch_size=a.bs, num_workers=a.workers,
                          pin_memory=True, prefetch_factor=4))
     val = val_clips()
 
@@ -180,10 +193,10 @@ def main():
         for clip in val:
             x = clip.to(dev).float()[None] / 255
             with torch.autocast("cuda", dtype=torch.bfloat16):
-                mu, _ = enc(torch.cat([x[:, 0], x[:, 4]]))
-                col = cenc(x[:, 2]).float().repeat(4, 1) if cdim else None
-                out = dec(mu[:1].repeat(4, 1, 1, 1), mu[1:].repeat(4, 1, 1, 1), torch.arange(4, device=dev), col).float()
-            tgt = x[0, :4]
+                mu, _ = enc(torch.cat([x[:, :WIN].flatten(1, 2), x[:, NPH:NPH + WIN].flatten(1, 2)]))
+                col = cenc(x[:, 2]).float().repeat(NPH, 1) if cdim else None
+                out = dec(mu[:1].repeat(NPH, 1, 1, 1), mu[1:].repeat(NPH, 1, 1, 1), torch.arange(NPH, device=dev), col).float()
+            tgt = x[0, P:P + NPH]
             ps += (10 * torch.log10(1 / ((out - tgt) ** 2).mean((1, 2, 3)))).tolist()
             lps += perc(out * 2 - 1, tgt * 2 - 1).flatten().tolist()
         dec.train()
@@ -212,12 +225,12 @@ def main():
         gan_on = not base and step >= a.gan_start
         with torch.autocast("cuda", dtype=torch.bfloat16):
             with torch.set_grad_enabled(base):
-                mu, logvar = enc(torch.cat([xs[:, 0], xs[:, 4]]))
+                mu, logvar = enc(torch.cat([xs[:, :WIN].flatten(1, 2), xs[:, NPH:NPH + WIN].flatten(1, 2)]))
             mu, logvar = mu.float(), logvar.float()
             z = mu + torch.randn_like(mu) * (0.5 * logvar).exp()
             kl = 0.5 * (mu ** 2 + logvar.exp() - 1 - logvar).mean()
-            phase = torch.randint(0, 4, (B,), device=dev)
-            tgt = x[torch.arange(B, device=dev), phase]
+            phase = torch.randint(0, NPH, (B,), device=dev)
+            tgt = x[torch.arange(B, device=dev), P + phase]
             col = cenc(x[:, 2]).float() if cdim else None     # palette from another frame of the same clip
             out = dec(z[:B], z[B:], phase, col).float()
             l1 = ((out - tgt).abs() * wmap[chars.to(dev)]).mean()

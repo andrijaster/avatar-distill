@@ -31,11 +31,10 @@ import torch
 import torch.nn.functional as F
 from scipy import linalg
 
-from config import CHARS, MODELS, REGIONS, RESULTS, ROOT, SR, audio_path, frames_path, px, videos
+from config import CHARS, DATA, FPS, MODELS, NPH, REGIONS, RESULTS, ROOT, SR, WIN, audio_path, frames_path, px, teacher_path, videos
 from render import Avatar, SyncJudge
 
-AV = "/lustre/data/andrija.petrovic.factory/avatar"
-sys.path.insert(0, AV + "/pylib")
+sys.path.insert(0, os.path.join(os.environ.get("AV_CACHE", "work/cache"), "pylib"))   # optional extra packages (timm)
 
 
 def read_video(path):
@@ -143,8 +142,10 @@ def clip_metrics(T, O, ch, meters, judge, pcm):
     et, eo = T[:, ey0:ey1, ex0:ex1].astype(np.float32), O[:, ey0:ey1, ex0:ex1].astype(np.float32)
     fl = lambda a: np.abs(a[2:] - 2 * a[1:-1] + a[:-2]).mean()
     p, s, l = meters.paired(T, O)
-    sc, off = judge(np.ascontiguousarray(O), pcm, ch)
-    st, ot_ = judge(np.ascontiguousarray(T), pcm, ch)
+    # SyncNet was trained on 20 fps windows: of every five 25 fps frames it gets the four the 20 fps video kept
+    k20 = np.arange(n) if NPH == 4 else np.flatnonzero(np.arange(n) % 5 != 2)
+    sc, off = judge(np.ascontiguousarray(O[k20]), pcm, ch)
+    st, ot_ = judge(np.ascontiguousarray(T[k20]), pcm, ch)
     sel = np.arange(0, n, 5)
     fi_t, fd_t = meters.feats(T[sel], (hy0, hy1, hx0, hx1))
     fi_o, fd_o = meters.feats(O[sel], (hy0, hy1, hx0, hx1))
@@ -160,26 +161,28 @@ def clip_metrics(T, O, ch, meters, judge, pcm):
 
 @torch.no_grad()
 def ae_recon(path, aligned, dev, ci):
-    """Teacher frames through the autoencoder (keyframes 4i encoded, all frames decoded): the ceiling."""
+    """Teacher frames through the autoencoder (one latent per keyframe, all frames decoded): the ceiling."""
     from nets import Decoder, Encoder
     dk = torch.load(path, map_location=dev)
-    e = Encoder().to(dev).eval()
+    e = Encoder(win=WIN).to(dev).eval()
     e.load_state_dict(dk["enc"])
-    d = Decoder(dk["cfg"]["dec"], nref=dk["cfg"].get("nref", 0)).to(dev).eval()
+    d = Decoder(dk["cfg"]["dec"], nref=dk["cfg"].get("nref", 0), nph=NPH).to(dev).eval()
     d.load_state_dict(dk["dec"], strict=False)
-    keys = aligned[::4]
+    P = WIN // 2
+    n_lat = (len(aligned) - 1) // NPH + 1
+    idx = (NPH * np.arange(n_lat)[:, None] + np.arange(-P, P + 1)[None]).clip(0, len(aligned) - 1)
     zs = []
-    for i in range(0, len(keys), 32):
-        x = torch.from_numpy(keys[i:i + 32]).to(dev).permute(0, 3, 1, 2).float() / 255
+    for i in range(0, n_lat, 16):
+        x = torch.from_numpy(aligned[idx[i:i + 16]]).to(dev).permute(0, 1, 4, 2, 3).flatten(1, 2).float() / 255
         with torch.autocast("cuda", dtype=torch.bfloat16):
             zs.append(e(x)[0].float())
     z = torch.cat(zs)
     out = []
     for i in range(0, len(z) - 1, 16):
-        idx = torch.arange(i, min(i + 16, len(z) - 1), device=dev)
-        ph = torch.arange(4, device=dev).repeat(len(idx))
+        idx_ = torch.arange(i, min(i + 16, len(z) - 1), device=dev)
+        ph = torch.arange(NPH, device=dev).repeat(len(idx_))
         with torch.autocast("cuda", dtype=torch.bfloat16):
-            x = d(z[idx].repeat_interleave(4, 0), z[idx + 1].repeat_interleave(4, 0), ph,
+            x = d(z[idx_].repeat_interleave(NPH, 0), z[idx_ + 1].repeat_interleave(NPH, 0), ph,
                   ci=torch.full_like(ph, ci) if d.nref else None).float()
         out.append((x.clamp(0, 1) * 255 + 0.5).byte().permute(0, 2, 3, 1).cpu().numpy())
     return np.concatenate(out)
@@ -221,8 +224,8 @@ def main():
         pcm = pcm.mean(1) if pcm.ndim > 1 else pcm
         if a.retrack:
             from stab import STAB_SRC, TRACK, retrack
-            T = read_video(STAB_SRC / "data" / "frames" / f"{v['id']}.mp4")
-            trk = np.load(TRACK / f"{v['id']}.npy")
+            T = read_video(STAB_SRC / "data" / "frames" / f"{v['id']}.mp4" if NPH == 4 else teacher_path(v))
+            trk = np.load((TRACK if NPH == 4 else DATA / f"track{FPS}") / f"{v['id']}.npy")
         else:
             T = read_video(frames_path(v))
         for lab, sp in specs:

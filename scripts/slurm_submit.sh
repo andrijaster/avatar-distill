@@ -32,8 +32,10 @@ jl=$(job latents 1 16 3 $jt:$js latents)
 echo "prep $jp | ae $ja | audio $ju | syncnet $js | stab $jt | latents $jl"
 for c in ${CHARS//,/ }; do
   j1=$(job s1-$c 1 16 ${H_S1:-6} $jl s1 $c)
-  j2=$(job mouth-$c $NGPU_M $((NGPU_M * 16)) 5 $j1 mouth $c)
+  jw=$(job w5-$c 1 16 ${H_AE5:-4} $j1 w5 $c)                      # no-ops with FPS25=0
+  js1=$(job s1w-$c 1 16 ${H_S1W:-3} $jw s1w $c)
+  j2=$(job mouth-$c $NGPU_M $((NGPU_M * 16)) 5 $js1 mouth $c)
   j3=$(job rec-$c 1 16 ${H_REC:-4} $j2 rec $c)
   j4=$(job eval-$c 1 16 4 $j3 eval $c)
-  echo "$c: s1 $j1 | mouth $j2 | rec $j3 | eval $j4"
+  echo "$c: s1 $j1 | w5 $jw | s1w $js1 | mouth $j2 | rec $j3 | eval $j4"
 done

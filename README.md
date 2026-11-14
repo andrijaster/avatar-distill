@@ -4,19 +4,62 @@ Distil an audio-driven talking-head video model (e.g. InfiniteTalk) into a small
 time, with the same recipe for every character (photoreal, CGI, anime). Paper: `paper/main.tex`.
 
 ```
-teacher renders ─► 20 fps frames, train/val split, automatic eye/mouth/head boxes
+teacher renders ─► frames, train/val split, automatic eye/mouth/head boxes
                  ─► keyframe autoencoder │ Whisper-tiny features │ SyncNet           (shared by all characters)
                  ─► head stabilisation (ECC track, Lanczos warps) ─► latents          (per character from here)
-                 ─► S1: L1 step model ─► M: mouth expert ─► decoder with the still image + DINOv3 discriminators
+                 ─► S1: L1 step model
+                 ─► native 25 fps: window autoencoder (encoder sees 5 frames, decoder draws 5 frames per latent)
+                 ─► S1 on the window latents ─► M: mouth expert ─► decoder with the still image + DINOv3 discriminators
                  ─► renders, metrics (results/paper/<char>.json), results.md
 ```
+
+The model runs at 5 latents per second. Each latent is encoded from a window of five teacher frames and the decoder
+renders the five frames between two latents, so the output has the teacher's own 25 fps and its motion is as even
+as the teacher's. (An earlier variant re-encoded the teacher to 20 fps and encoded keyframes only; `FPS25=0`
+reproduces it. Dropping every fifth frame leaves one double step in every four frames, which shows as stutter.)
+
+## Results
+
+Four characters (two photorealistic, one CGI, one anime), ~4 h of InfiniteTalk renders each, all validation clips,
+free-running from audio. Values relative to the teacher unless noted; full tables in the paper.
+
+| full recipe, 25 fps | Man | Woman | CGI | Anime | mean |
+|---|---|---|---|---|---|
+| Sync (teacher) | 0.788 (0.746) | 0.796 (0.764) | 0.774 (0.704) | 0.564 (0.446) | 0.731 |
+| Lip-r | 0.81 | 0.80 | 0.74 | 0.40 | 0.69 |
+| mouth motion (Dyn) | 0.80 | 0.80 | 0.85 | 0.92 | 0.84 |
+| face detail (Sharp_f) | 0.99 | 0.92 | 0.83 | 0.72 | 0.87 |
+| mouth detail (Sharp_m) | 0.96 | 0.85 | 0.86 | 0.84 | 0.88 |
+| FID | 9.5 | 10.3 | 6.9 | 4.0 | 7.6 |
+| FD-DINO | 0.60 | 0.35 | 0.48 | 0.18 | 0.40 |
+
+Speed: about 13x real time in PyTorch on one H200 (RTF 0.074), 18 M parameters in total.
+
+## Samples
+
+15-second excerpts of held-out clips in `samples/` (left: InfiniteTalk teacher, right: ours):
+
+| | English | Serbian |
+|---|---|---|
+| Man | [ours_covek_en.mp4](samples/ours_covek_en.mp4) | [ours_covek_sr.mp4](samples/ours_covek_sr.mp4) |
+| Woman | [ours_zena_en.mp4](samples/ours_zena_en.mp4) | [ours_zena_sr.mp4](samples/ours_zena_sr.mp4) |
+| CGI | [ours_cgi_en.mp4](samples/ours_cgi_en.mp4) | [ours_cgi_sr.mp4](samples/ours_cgi_sr.mp4) |
+| Anime | [ours_anime_en.mp4](samples/ours_anime_en.mp4) | [ours_anime_sr.mp4](samples/ours_anime_sr.mp4) |
+
+- Keyframe encoder at 20 fps against the window encoder at 25 fps, same clip:
+  [man_20fps_vs_25fps.mp4](samples/man_20fps_vs_25fps.mp4)
+- Teacher, ours, Wav2Lip, MuseTalk, LatentSync and Ditto on the same clip:
+  [methods_covek.mp4](samples/methods_covek.mp4), [methods_zena.mp4](samples/methods_zena.mp4),
+  [methods_cgi.mp4](samples/methods_cgi.mp4); on the anime character only Wav2Lip runs, with a manually given face
+  box: [methods_anime.mp4](samples/methods_anime.mp4). The dubbing methods (Wav2Lip, MuseTalk, LatentSync) repaint
+  the mouth of a teacher video; ours and Ditto generate from audio and one still image.
 
 ## Data
 
 `AV_SRC` is a folder with the teacher's renders:
 
 ```
-$AV_SRC/out/<id>.mp4                 416x720 (any fps; re-encoded to 20 fps)
+$AV_SRC/out/<id>.mp4                 416x720, 25 fps
 $AV_SRC/data/wav/<id>.wav            the clip's audio, 16 kHz mono
 $AV_SRC/data/manifest.jsonl          one line per clip: {"id": ..., "character": ..., "language": ...}
 ```
@@ -45,18 +88,20 @@ AV_SRC=/path/to/teacher [CHARS=man,anime] [CONTAINER=img.sqsh MOUNTS=/data:/data
 ```
 
 One stage by hand: `scripts/pipeline.sh <prep|ae|audio|syncnet|stab|latents>` or
-`scripts/pipeline.sh <s1|mouth|rec|eval> <character>`. `SMOKE=1` runs every stage for a few minutes (test).
+`scripts/pipeline.sh <s1|w5|s1w|mouth|rec|eval> <character>`. `SMOKE=1` runs every stage for a few minutes (test).
 
-Budgets (one H200): autoencoder 6 h, SyncNet 3 h; per character L1 6 h, mouth expert 12 GPU-h, decoder 4 h
-(`H_AE`, `H_SYNC`, `H_S1`, `M_GPU_HOURS`, `H_REC`). Results: `work/char_<c>/results/` (side-by-side renders,
-`paper/<c>.json`) and `work/results.md`.
+Budgets (one H200): autoencoder 6 h, SyncNet 3 h; per character L1 6 h, window autoencoder 2.5 h, L1 on the window
+latents 3 h, mouth expert 12 GPU-h, decoder 3 h (`H_AE`, `H_SYNC`, `H_S1`, `H_AE5`, `H_S1W`, `M_GPU_HOURS`, `H_REC`).
+Results: `work/w5_<c>/results/` (side-by-side renders, `paper/<c>.json`) and `work/results.md`; `work/char_<c>/`
+holds the 20 fps keyframe stage the window stage starts from.
 
 ## Use a trained avatar
 
 ```
 cd avatar
-AV_ROOT=../work/char_<c> AV_CHARS=<c> python render.py \
-  --step "../work/char_<c>/models/step.pt+../work/char_<c>/models/step3_M_last.pt|../work/char_<c>/models/dec_REC.pt" \
+R=../work/w5_<c>
+AV_ROOT=$R AV_CHARS=<c> AV_NPH=5 AV_ENC_WIN=5 AV_HYB_EYES=1 python render.py \
+  --step "$R/models/step.pt+$R/models/step3_M_last.pt|$R/models/dec_REC.pt" \
   --wav speech_16k.wav --char <c> --out out.mp4 --track-from <any clip id of the character>
 ```
 
@@ -68,7 +113,9 @@ AV_ROOT=../work/char_<c> AV_CHARS=<c> python render.py \
 |---|---|
 | `avatar/prep.py` | re-encode, split, motion maps |
 | `avatar/regions.py` | automatic eye / mouth / head boxes |
-| `avatar/ae.py`, `latents.py` | keyframe autoencoder, latents |
+| `avatar/ae.py`, `latents.py` | autoencoder (keyframe or 5-frame window encoder; 4 or 5 frames per latent), latents |
+| `avatar/fps25.py` | head-aligned frames and head track at the teacher's 25 fps |
+| `avatar/recon.py` | check of an autoencoder: decoder on the true latents next to the teacher, evenness of motion |
 | `avatar/audio.py` | Whisper-tiny features (2 s window, 0.6 s look-ahead) |
 | `avatar/syncnet.py` | lip-sync expert trained on the teacher data |
 | `avatar/stab.py` | head stabilisation (ECC track, aligned videos, retrack) |

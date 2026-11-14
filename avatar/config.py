@@ -26,13 +26,21 @@ ROOT = Path(os.environ.get("AV_ROOT", "work/base")).resolve()
 SRC = Path(os.environ.get("AV_SRC", "teacher")).resolve()
 CODE = Path(__file__).resolve().parent
 DATA, MODELS, LOGS, RESULTS = ROOT / "data", ROOT / "models", ROOT / "logs", ROOT / "results"
-FRAMES, LAT, FEAT = DATA / "frames", DATA / "lat", DATA / os.environ.get("AV_FEAT", "feat")
+# AV_NPH: frames the decoder draws per latent. 4 = the 20 fps re-encode (every 5th teacher frame dropped: one double
+# step in every four frames, which the decoder learns as a stop-and-jump). 5 = the teacher's own 25 fps (fps25.py):
+# keyframe 5j of the 25 fps video is keyframe 4j of the 20 fps one, so the audio features and step models stay valid.
+NPH = int(os.environ.get("AV_NPH", "4"))
+# AV_ENC_WIN: frames the encoder sees per latent (1 = the keyframe only; 5 = frames key-2..key+2, so the latent
+# also carries the motion between keyframes). AV_LAT: folder of the latents (a new encoder needs its own).
+WIN = int(os.environ.get("AV_ENC_WIN", "1"))
+FRAMES = DATA / ("frames" if NPH == 4 else f"frames{5 * NPH}")
+LAT, FEAT = DATA / os.environ.get("AV_LAT", "lat"), DATA / os.environ.get("AV_FEAT", "feat")
 WHISPER = CODE / "whisper-tiny"
 
 H, W = 720, 416                 # full frame, nothing cropped (hair, ears, buns, shoulders)
 LC, LH, LW = 16, H // 8, W // 8  # latent 16 x 90 x 52
 HIST = 8                        # step sees the last 8 latents (1.6 s)
-FPS, SR = 20, 16000             # 4 frames per latent -> 5 latents/s
+FPS, SR = 5 * NPH, 16000        # NPH frames per latent -> 5 latents/s
 def _chars():
     if os.environ.get("AV_CHARS"):
         return tuple(os.environ["AV_CHARS"].split(","))
@@ -69,6 +77,9 @@ def hybrid_masks(feather=5):
     for i, ch in enumerate(CHARS):
         r0, r1, c0, c1 = REGIONS[ch]["hybrid"]
         mk[i, :, r0:r1, c0:c1] = 1
+        if os.environ.get("AV_HYB_EYES"):                # the mouth expert also draws the eyes (it commits to one blink)
+            r0, r1, c0, c1 = REGIONS[ch]["eyes"]
+            mk[i, :, r0:r1, c0:c1] = 1
     p = feather // 2
     return F.conv2d(F.pad(mk, (p, p, p, p), mode="replicate"), torch.ones(1, 1, feather, feather) / feather ** 2)
 
@@ -111,6 +122,61 @@ def audio_path(v):
 
 def teacher_path(v):
     return SRC / "out" / f"{v['id']}.mp4"
+
+
+def logger(name):
+    LOGS.mkdir(parents=True, exist_ok=True)
+    f = open(LOGS / f"{name}.log", "a")
+
+    def say(s):
+        line = f"{time.strftime('%m-%d %H:%M:%S')} {s}"
+        print(line, flush=True)
+        f.write(line + "\n")
+        f.flush()
+    return say
+
+
+class Clock:
+    """Training time budget that survives a restart: elapsed seconds are stored in the checkpoint."""
+
+    def __init__(self, hours, elapsed=0.0):
+        self.total, self.t0 = hours * 3600, time.time() - elapsed
+
+    @property
+    def elapsed(self):
+        return time.time() - self.t0
+
+    @property
+    def frac(self):
+        return min(1.0, self.elapsed / self.total)
+
+    def running(self):
+        return self.elapsed < self.total
+
+
+class endless:
+    """Batches of an endless DataLoader for ever: when a worker loses its hand-over file ("unable to open shared
+    memory object", seen after hours on the cluster) the loader is started again instead of the training dying.
+    The workers are started here, at construction (not at the first batch): started after the main process has
+    already opened a video with OpenCV they hang for ever."""
+
+    def __init__(self, loader):
+        self.loader, self.it = loader, iter(loader)
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        while True:
+            try:
+                return next(self.it)
+            except RuntimeError as e:
+                if "shared memory" not in str(e) and "DataLoader worker" not in str(e):
+                    raise
+                print(f"data loader failed ({str(e).splitlines()[0][:120]}); restarting it", flush=True)
+                self.it = None
+                time.sleep(5)
+                self.it = iter(self.loader)
 
 
 def logger(name):

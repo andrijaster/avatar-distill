@@ -23,6 +23,7 @@ import torch.nn.functional as F
 from torch.utils.data import DataLoader, IterableDataset
 
 from config import CHARS, FEAT, HIST, LAT, LC, LH, LW, MODELS, REGIONS, SR, Clock, H, W, audio_path, frames_path, logger, px, videos
+from config import NPH, endless
 from audio import WhisperFeat
 from nets import A_AFTER, A_BEFORE, A_LEN, NF, Decoder, Disc, SyncNet, load_expand, make_step
 from step import Stats, free_run_error, latent_weight, load_split
@@ -76,9 +77,9 @@ class Samples(IterableDataset):
             if n < K + 4:
                 continue
             j = rng.randrange(2, n - K)
-            ph = [rng.randrange(4) for _ in range(K)]
+            ph = [rng.randrange(NPH) for _ in range(K)]
             if self.pairs:
-                ph[-1] = rng.randrange(3)
+                ph[-1] = rng.randrange(NPH - 1)
             lab = None
             if self.viseme:
                 lab = np.load(PHON / f"{v['id']}.npz")
@@ -100,17 +101,17 @@ class Samples(IterableDataset):
             if lo < 0:
                 h = np.concatenate([np.repeat(canon[ci:ci + 1], -lo, 0), h])
             cap = cv2.VideoCapture(str(frames_path(v)))
-            cap.set(cv2.CAP_PROP_POS_FRAMES, 4 * (j - 1))
+            cap.set(cv2.CAP_PROP_POS_FRAMES, NPH * (j - 1))
             fr = []
-            for _ in range(4 * K):
+            for _ in range(NPH * K):
                 ok, im = cap.read()
                 if not ok:
                     break
                 fr.append(cv2.cvtColor(im, cv2.COLOR_BGR2RGB))
             cap.release()
-            if len(fr) < 4 * K:
+            if len(fr) < NPH * K:
                 continue
-            frames = np.stack([fr[4 * k + ph[k]] for k in range(K)])
+            frames = np.stack([fr[NPH * k + ph[k]] for k in range(K)])
             audio = sf.read(ap, start=s0, frames=a_len, dtype="float32")[0]
             fidx = [4 * (j - 1 + k) + ph[k] for k in range(K)]
             if lab is not None:
@@ -121,7 +122,7 @@ class Samples(IterableDataset):
             out = (ci, torch.from_numpy(h), torch.from_numpy(np.asarray(f[j:j + K], np.float32)), torch.tensor(ph),
                    torch.from_numpy(frames).permute(0, 3, 1, 2), torch.from_numpy(audio), torch.from_numpy(vis))
             if self.pairs:
-                nxt = np.stack([fr[4 * k + ph[k] + 1] for k in range(K)])
+                nxt = np.stack([fr[NPH * k + ph[k] + 1] for k in range(K)])
                 out = out + (torch.from_numpy(nxt).permute(0, 3, 1, 2),)
             yield out
 
@@ -175,7 +176,7 @@ def main():
         model.ref.copy_(st.norm(st.canon))
     dck = torch.load(a.ae, map_location=dev)
     nref = dck["cfg"].get("nref", 0)            # decoder with the character's still image (dec_ft.py --ref)
-    dec = Decoder(dck["cfg"]["dec"], nref=nref).to(dev).eval().requires_grad_(False)
+    dec = Decoder(dck["cfg"]["dec"], nref=nref, nph=dck["cfg"].get("nph", 4)).to(dev).eval().requires_grad_(False)
     dec.load_state_dict(dck["dec"])
     sync = SyncNet().to(dev).eval().requires_grad_(False)
     sync.load_state_dict(torch.load(MODELS / "syncnet.pt", map_location=dev))
@@ -223,7 +224,9 @@ def main():
         """Decode frames w0..w0+4 of the span and cut the mouth boxes -> [B,5,3,80,152]."""
         out = []
         for t in range(w0, w0 + NF):
-            img = dec(zs[t // 4], zs[t // 4 + 1], torch.full((len(ci),), t % 4, device=dev, dtype=torch.long),
+            # t counts 20 fps frames (what SyncNet was trained on); at 25 fps that frame is teacher frame 0,1,3,4 of the five
+            pp = t % 4 if NPH == 4 else (0, 1, 3, 4)[t % 4]
+            img = dec(zs[t // 4], zs[t // 4 + 1], torch.full((len(ci),), pp, device=dev, dtype=torch.long),
                       ci=ci if nref else None)
             out.append(cut(img.float(), ci, "mouth"))
         return torch.stack(out, 1)
@@ -240,7 +243,7 @@ def main():
     vis_st = json.loads((PHON / "stats.json").read_text()) if a.viseme else None
     if vis_st:
         say(f"viseme gubitak {a.viseme}: zatvoreno <= {vis_st['closed']:.3f}, učitelj na 'a' {vis_st['open_median']:.3f}")
-    dl = iter(DataLoader(Samples(K, 3 + sum(map(ord, a.tag)) + 7777 * d_.rank, a.viseme > 0, a.vis_focus,
+    dl = endless(DataLoader(Samples(K, 3 + sum(map(ord, a.tag)) + 7777 * d_.rank, a.viseme > 0, a.vis_focus,
                                    {k: float(w) for k, w in (x.split("=") for x in a.char_w)}), batch_size=a.bs, num_workers=a.workers, pin_memory=True, prefetch_factor=4))
     val = load_split("val") if d_.main else []
     if step == 0:

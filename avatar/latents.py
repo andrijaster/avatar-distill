@@ -13,8 +13,8 @@ import numpy as np
 import torch
 from torch.utils.data import DataLoader, Dataset
 
-from config import CHARS, DATA, LAT, MODELS, frames_path, logger, videos
-from nets import Encoder
+from config import CHARS, DATA, LAT, MODELS, NPH, WIN, frames_path, logger, videos
+from nets import Encoder, expand_window
 
 
 class Keyframes(Dataset):
@@ -29,14 +29,24 @@ class Keyframes(Dataset):
         cv2.setNumThreads(1)
         cap, fr, k = cv2.VideoCapture(str(frames_path(v))), [], 0
         n_lat = (v["frames"] + 3) // 4
-        while len(fr) < n_lat:
+        while len(fr) < (n_lat if WIN == 1 else NPH * n_lat + WIN):
             ok, f = cap.read()
             if not ok:
                 break
-            if k % 4 == 0:
+            if WIN > 1 or k % NPH == 0:
                 fr.append(cv2.cvtColor(f, cv2.COLOR_BGR2RGB))
             k += 1
-        return str(out), torch.from_numpy(np.stack(fr)).permute(0, 3, 1, 2) if fr else None
+            if WIN > 1 and len(fr) >= NPH * (n_lat - 1) + WIN // 2 + 1:
+                break
+        if not fr:
+            return str(out), None
+        fr = torch.from_numpy(np.stack(fr)).permute(0, 3, 1, 2)
+        if WIN > 1:                               # window key-P..key+P of every keyframe, edges repeated
+            P = WIN // 2
+            n = min(n_lat, (len(fr) - 1) // NPH + 1)
+            idx = (NPH * torch.arange(n)[:, None] + torch.arange(-P, P + 1)[None]).clamp(0, len(fr) - 1)
+            return str(out), (fr, idx)
+        return str(out), fr
 
 
 def main():
@@ -50,9 +60,9 @@ def main():
         return stats()
     say = logger("latents")
     dev = "cuda"
-    enc = Encoder().to(dev).eval()
+    enc = Encoder(win=WIN).to(dev).eval()
     s = torch.load(a.ckpt, map_location=dev)
-    enc.load_state_dict(s["enc"])
+    enc.load_state_dict(expand_window(s["enc"], WIN))
     say(f"AE {a.ckpt}: korak {s.get('step')}, val PSNR {s.get('psnr', 0):.2f} dB")
     LAT.mkdir(parents=True, exist_ok=True)
     items = [(v, LAT / f"{v['id']}.npy") for v in videos()][a.shard::a.of]
@@ -63,8 +73,14 @@ def main():
             continue
         zs = []
         with torch.no_grad(), torch.autocast("cuda", dtype=torch.bfloat16):
-            for k in range(0, len(fr), 64):
-                zs.append(enc(fr[k:k + 64].to(dev).float() / 255)[0].float())
+            if WIN > 1:
+                fr, idx = fr
+                fr = fr.to(dev)
+                for k in range(0, len(idx), 32):
+                    zs.append(enc(fr[idx[k:k + 32].to(dev)].flatten(1, 2).float() / 255)[0].float())
+            else:
+                for k in range(0, len(fr), 64):
+                    zs.append(enc(fr[k:k + 64].to(dev).float() / 255)[0].float())
         np.save(out, torch.cat(zs).cpu().numpy().astype(np.float16))
         if i % 100 == 0:
             say(f"{i}/{len(items)}")

@@ -5,16 +5,22 @@
 #   scripts/pipeline.sh <stage> [char]      # one stage (scripts/slurm_submit.sh submits them as a Slurm chain)
 #
 # Stages (shared):   prep -> ae -> audio -> syncnet -> stab -> latents
-# Stages (per char): s1 -> mouth -> rec -> eval
+# Stages (per char): s1 -> w5 -> s1w -> mouth -> rec -> eval
 #   prep     re-encode the teacher videos to 20 fps, train/val split, motion maps   (base root)
 #   ae       keyframe autoencoder (H_AE h; AE_GAN=1 adds the GAN phase, H_GAN h)
 #   audio    Whisper-tiny features per latent
 #   syncnet  lip-sync expert on the teacher data (H_SYNC h)
 #   stab     head stabilisation: ECC track of every clip to the character's still image, aligned videos (stab root)
 #   latents  AE latents of the aligned keyframes + statistics, then one root per character
-#   s1       L1 step model on the aligned latents (H_S1 h, 1 GPU)
+#   s1       L1 step model on the aligned keyframe latents (H_S1 h, 1 GPU)
+#   w5       native frame rate: aligned frames at the teacher's 25 fps, autoencoder whose encoder sees 5 frames
+#            (key-2..key+2) and whose decoder draws the 5 frames between two latents (H_AE5 h, from the keyframe
+#            autoencoder), its latents, a check render of the decoder on the true latents
+#   s1w      the step model continued on the window latents (H_S1W h)
 #   mouth    mouth expert (step3: SyncNet + LPIPS + GAN on the mouth), NGPU GPUs, M_GPU_HOURS / NGPU h
 #   rec      decoder with the character's still image + DINOv3 discriminators + temporal loss (H_REC h)
+#   FPS25=0 skips w5 / s1w and trains mouth / rec / eval on the 20 fps keyframe latents (the earlier variant: one
+#   teacher frame in five dropped, which leaves a double step in every four frames and uneven motion).
 #   eval     all metrics on every validation clip (results/paper/<char>.json) + side-by-side renders
 #
 # Environment: AV_SRC (teacher data, see README), AV_WORK (default ./work), CHARS (comma list, default: all in the
@@ -34,9 +40,12 @@ if [ -z "${CHARS:-}" ]; then
   CHARS=$(python3 -c "import json,sys; print(','.join(sorted({json.loads(l)['character'] for l in open(sys.argv[1])})))" \
           "$AV_SRC/data/manifest.jsonl")
 fi
-H_AE=${H_AE:-6}; H_GAN=${H_GAN:-4}; H_SYNC=${H_SYNC:-3}; H_S1=${H_S1:-6}; M_GPU_HOURS=${M_GPU_HOURS:-12}; H_REC=${H_REC:-4}
+FPS25=${FPS25:-1}
+H_AE=${H_AE:-6}; H_GAN=${H_GAN:-4}; H_SYNC=${H_SYNC:-3}; H_S1=${H_S1:-6}; M_GPU_HOURS=${M_GPU_HOURS:-12}
+H_AE5=${H_AE5:-2.5}; H_S1W=${H_S1W:-3}
+if [ "$FPS25" = 1 ]; then H_REC=${H_REC:-3}; else H_REC=${H_REC:-4}; fi
 EV=1800; EVS=1200
-if [ "${SMOKE:-0}" = 1 ]; then H_AE=0.03; H_GAN=0.03; H_SYNC=0.03; H_S1=0.03; M_GPU_HOURS=0.03; H_REC=0.03; EV=60; EVS=60; fi
+if [ "${SMOKE:-0}" = 1 ]; then H_AE=0.03; H_GAN=0.03; H_SYNC=0.03; H_S1=0.03; M_GPU_HOURS=0.03; H_REC=0.03; H_AE5=0.03; H_S1W=0.03; EV=60; EVS=60; fi
 H_M=$(python3 -c "print(round($M_GPU_HOURS / $NGPU, 3))")
 MARGS="--sync 0.1 --local-res half --gan-head 0 --noise-dim 64 --lr 4e-5 --mouth-px 6 --lpips-mouth 1"
 cd $CODE
@@ -58,6 +67,12 @@ run() {
 in_base() { env AV_ROOT=$BASE AV_CHARS=$CHARS "$@"; }
 in_stab() { env AV_ROOT=$STAB AV_CHARS=$CHARS STAB_SRC=$BASE "$@"; }
 in_char() { local c=$1; shift; env AV_ROOT=$WORK/char_$c AV_CHARS=$c STAB_SRC=$BASE "$@"; }
+# the root the final model of a character is trained in, and its environment (25 fps: 5 frames per latent, window encoder,
+# the mouth expert also draws the eyes)
+croot() { if [ "$FPS25" = 1 ]; then echo $WORK/w5_$1; else echo $WORK/char_$1; fi; }
+in_fin() { local c=$1; shift
+  if [ "$FPS25" = 1 ]; then env AV_ROOT=$WORK/w5_$c AV_CHARS=$c STAB_SRC=$BASE AV_NPH=5 AV_ENC_WIN=5 AV_HYB_EYES=1 "$@"
+  else in_char $c "$@"; fi; }
 
 stage_prep() {
   mkdir -p $BASE
@@ -102,17 +117,31 @@ PY
 }
 stage_s1() { local c=$1 R=$WORK/char_$1
   run $R s1 in_char $c $PY step.py --hours $H_S1 --eval-every $EVS; }
-stage_mouth() { local c=$1 R=$WORK/char_$1
-  run $R mouth in_char $c torchrun --standalone --nproc_per_node=$NGPU step3.py --tag M --hours $H_M --workers 8 \
+stage_w5() { local c=$1 K=$WORK/char_$1 R=$WORK/w5_$1 d n
+  [ "$FPS25" = 1 ] || return 0
+  mkdir -p $R/data $R/models $R/logs $R/results
+  for d in $K/data/*; do n=$(basename $d); case $n in lat|lat_stats.npz) ;; *) ln -sfn $(realpath $d) $R/data/$n;; esac; done
+  cp -n $K/regions.json $R/regions.json; ln -sf $(realpath $K/models/syncnet.pt) $R/models/syncnet.pt
+  run $R fps25 in_fin $c $PY fps25.py frames --workers $(( $(nproc) < 8 ? $(nproc) : 8 ))
+  run $R ae5 in_fin $c $PY ae.py base --init $K/models/ae_gan.pt --hours $H_AE5 --lr 1e-4 --eval-every $EVS
+  cp -f $R/models/ae_base.pt $R/models/ae_gan.pt
+  run $R lat5 in_fin $c bash -c "$PY latents.py --ckpt $R/models/ae_base.pt && $PY latents.py --stats-only"
+  run $R recon in_fin $c $PY recon.py --ae $R/models/ae_gan.pt --tag AE5; }
+stage_s1w() { local c=$1 K=$WORK/char_$1 R=$WORK/w5_$1
+  [ "$FPS25" = 1 ] || return 0
+  run $R s1 in_fin $c $PY step.py --init $K/models/step.pt --hours $H_S1W --lr 1e-4 --eval-every $EVS; }
+stage_mouth() { local c=$1 R=$(croot $1)
+  run $R mouth in_fin $c torchrun --standalone --nproc_per_node=$NGPU step3.py --tag M --hours $H_M --workers 8 \
       --eval-every $EV $MARGS; }
-stage_rec() { local c=$1 R=$WORK/char_$1
-  run $R rec in_char $c $PY dec_ft.py --tag REC --hours $H_REC --step $R/models/step.pt --ae $R/models/ae_gan.pt \
+stage_rec() { local c=$1 R=$(croot $1) T="--temporal 2"
+  [ "$FPS25" = 1 ] && T="--temporal 30 --gan-dino-eyes 0.15"
+  run $R rec in_fin $c $PY dec_ft.py --tag REC --hours $H_REC --step $R/models/step.pt --ae $R/models/ae_gan.pt \
       --mouth $R/models/step3_M_last.pt --ref --lpips 1 --lpips-mouth 1 --mouth-w 4 --gan-crop head \
-      --gan-dino base --gan-face 0.3 --gan-dino-mouth 0.15 --temporal 2; }
-stage_eval() { local c=$1 R=$WORK/char_$1; local M="models/step.pt+models/step3_M_last.pt"
-  run $R render in_char $c $PY render.py --step "$R/models/step.pt+$R/models/step3_M_last.pt|$R/models/dec_REC.pt" \
+      --gan-dino base --gan-face 0.3 --gan-dino-mouth 0.15 $T; }
+stage_eval() { local c=$1 R=$(croot $1); local M="models/step.pt+models/step3_M_last.pt"
+  run $R render in_fin $c $PY render.py --step "$R/models/step.pt+$R/models/step3_M_last.pt|$R/models/dec_REC.pt" \
       --limit 4 --tag REC --retrack
-  run $R eval in_char $c $PY eval_paper.py --name $c --retrack --ae-ceiling models/ae_gan.pt \
+  run $R eval in_fin $c $PY eval_paper.py --name $c --retrack --ae-ceiling models/ae_gan.pt \
       --spec "S1=models/step.pt" "S1M=$M" "REC=$M|models/dec_REC.pt"; }
 
 # per-character stages over all characters: one GPU per character for s1 / rec / eval (in parallel), all GPUs for mouth
@@ -130,11 +159,13 @@ case "${1:-all}" in
     say "chars $CHARS, $NGPU GPU, work $WORK"
     stage_prep; stage_ae; stage_audio; stage_syncnet; stage_stab; stage_latents
     each_parallel s1
+    each_parallel w5
+    each_parallel s1w
     for c in ${CHARS//,/ }; do stage_mouth $c; done
     each_parallel rec
     each_parallel eval
     python3 $HERE/scripts/tables.py $WORK > $WORK/results.md && say "results: $WORK/results.md" ;;
   prep|ae|audio|syncnet|stab|latents) stage_$1 ;;
-  s1|mouth|rec|eval) stage_$1 ${2:?character} ;;
+  s1|w5|s1w|mouth|rec|eval) stage_$1 ${2:?character} ;;
   *) echo "unknown stage $1"; exit 1 ;;
 esac

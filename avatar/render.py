@@ -16,7 +16,8 @@ import numpy as np
 import soundfile as sf
 import torch
 
-from config import CHARS, HIST, LH, LW, MODELS, RESULTS, SR, W, H, frames_path, audio_path, hybrid_masks, logger, videos
+from config import (CHARS, DATA, FPS, HIST, LH, LW, MODELS, NPH, RESULTS, SR, W, H, frames_path, audio_path, hybrid_masks,
+                    logger, teacher_path, videos)
 from audio import WhisperFeat, features
 from nets import A_BEFORE, A_LEN, NF, Decoder, SyncNet, make_step
 from step import Stats
@@ -56,7 +57,8 @@ class Avatar:
             self.mask = hybrid_masks().to(dev)                    # [n_chars,1,LH,LW]: mouth and chin, feather ~2 latents
         self.feat_dim = max([self.s.feat_dim] + [m.feat_dim for m in (self.m or [])])
         dk = torch.load(ae_ckpt, map_location=dev)
-        self.d = Decoder(dk["cfg"]["dec"], nref=dk["cfg"].get("nref", 0)).to(dev).eval()
+        self.nph = dk["cfg"].get("nph", 4)
+        self.d = Decoder(dk["cfg"]["dec"], nref=dk["cfg"].get("nref", 0), nph=self.nph).to(dev).eval()
         self.d.load_state_dict(dk["dec"])
         if project:
             from nets import Encoder
@@ -74,7 +76,7 @@ class Avatar:
 
     @torch.no_grad()
     def __call__(self, pcm, ci, seed=0, extra=None):
-        """pcm 16 kHz mono -> frames [n,H,W,3] u8 (20 fps). extra: [n_lat,40,k] extra conditioning channels for a
+        """pcm 16 kHz mono -> frames [n,H,W,3] u8 (5 * nph fps). extra: [n_lat,40,k] extra conditioning channels for a
         model trained with feat_dim > 384 (zeros if not given)."""
         dev, st = self.dev, self.st
         n_lat = int(np.ceil(len(pcm) / SR * 5)) + 1
@@ -115,13 +117,13 @@ class Avatar:
         out = []
         for i in range(0, n_lat - 1, 16):
             idx = torch.arange(i, min(i + 16, n_lat - 1), device=dev)
-            za = z[idx].repeat_interleave(4, 0)
-            zb = z[idx + 1].repeat_interleave(4, 0)
-            ph = torch.arange(4, device=dev).repeat(len(idx))
+            za = z[idx].repeat_interleave(self.nph, 0)
+            zb = z[idx + 1].repeat_interleave(self.nph, 0)
+            ph = torch.arange(self.nph, device=dev).repeat(len(idx))
             with torch.autocast("cuda", dtype=torch.bfloat16):
                 x = self.d(za, zb, ph, ci=torch.full_like(ph, ci)).float()
             out.append((x.clamp(0, 1) * 255 + 0.5).byte().permute(0, 2, 3, 1).cpu().numpy())
-        frames = np.concatenate(out)[: int(len(pcm) / SR * 20)]
+        frames = np.concatenate(out)[: int(len(pcm) / SR * 5 * self.nph)]
         if self.smooth:
             frames = self._smooth_lips(frames)
         return frames
@@ -150,7 +152,7 @@ def label(f, text):
 def write(path, columns, wav):
     n = min(len(c) for c in columns)
     w = sum(c[0].shape[1] for c in columns)
-    p = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{H}", "-r", "20",
+    p = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{H}", "-r", str(FPS),
                           "-i", "-", "-i", str(wav), "-map", "0:v", "-map", "1:a", "-c:v", "libx264", "-crf", "18",
                           "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", str(path)], stdin=subprocess.PIPE)
     for k in range(n):
@@ -234,13 +236,16 @@ def main():
         src = frames_path(v)
         if a.retrack:
             from stab import STAB_SRC, TRACK, retrack
-            ours = retrack(ours, np.load(TRACK / f"{v['id']}.npy"))
-            src = STAB_SRC / "data" / "frames" / f"{v['id']}.mp4"
+            ours = retrack(ours, np.load((TRACK if NPH == 4 else DATA / f"track{FPS}") / f"{v['id']}.npy"))
+            src = STAB_SRC / "data" / "frames" / f"{v['id']}.mp4" if NPH == 4 else teacher_path(v)
         raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(src), "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
                              capture_output=True, check=True).stdout
         teach = np.frombuffer(raw, np.uint8).reshape(-1, H, W, 3)
         out = RESULTS / f"{a.tag or 'render'}_{ch}_{v['language']}_{v['id'][:8]}.mp4"
         write(out, [[label(f, "InfiniteTalk") for f in teach], [label(f, f"nas {a.tag}") for f in ours]], audio_path(v))
+        if NPH != 4:                                # our SyncNet was trained on 20 fps mouth windows (eval_paper.py)
+            say(f"{out.name}: {len(ours)} kadrova na {FPS} fps, RTF {rtf:.3f} (torch, offline)")
+            continue
         s_t, o_t = judge(np.ascontiguousarray(teach), pcm, ch)
         s_o, o_o = judge(ours, pcm, ch)
         say(f"{out.name}: {len(ours)} kadrova, RTF {rtf:.3f} (torch, offline); sync InfiniteTalk {s_t:.3f} "
