@@ -134,7 +134,7 @@ AV_ROOT=$R AV_CHARS=<c> AV_NPH=5 AV_ENC_WIN=5 AV_HYB_EYES=1 python render.py \
 | `avatar/audio.py` | Whisper-tiny features (2 s window, 0.6 s look-ahead) |
 | `avatar/syncnet.py` | lip-sync expert trained on the teacher data |
 | `avatar/stab.py` | head stabilisation (ECC track, aligned videos, retrack) |
-| `avatar/step.py` | L1 step model (U-Net over the latent grid), free-running training |
+| `avatar/step.py` | L1 step model (U-Net over the latent grid; `AV_SIZE=dit` trains a transformer of the same size instead), free-running training |
 | `avatar/step3.py` | mouth expert (SyncNet + LPIPS + GAN through the decoder) |
 | `avatar/dec_ft.py`, `ddisc.py` | reference decoder, DINOv3 projected discriminators, temporal loss |
 | `avatar/render.py` | inference (hybrid: L1 history, expert mouth), side-by-side renders |

@@ -100,6 +100,9 @@ def px(box):
 SIZES = {
     "small": dict(dec=96, step=(96, 144, 192), aud=192),
     "base": dict(dec=128, step=(128, 192, 256), aud=256),
+    # transformer step model of the size of "small" (AV_SIZE=dit)
+    "dit": dict(dec=96, step=(96, 144, 192), aud=192, arch="dit",
+                dit=dict(dim=192, depth=8, heads=4, tdim=96, tdepth=2, patch=4, head=64)),
 }
 SIZE = os.environ.get("AV_SIZE", "small")
 

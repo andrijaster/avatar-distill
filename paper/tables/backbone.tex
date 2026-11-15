@@ -1,0 +1,16 @@
+\begin{table}[t]\centering\small\setlength{\tabcolsep}{3pt}
+\caption{Step-model backbone on the Man (25\,fps, teacher Sync 0.746): the U-Net against a transformer of the same
+size, with everything else in the recipe unchanged. \emph{Step only}: both trained from scratch for 8\,h and decoded
+with the autoencoder decoder. \emph{Full recipe}: with mouth expert and reference decoder; the transformer step model
+is the one trained from scratch. Time is one step in PyTorch (bfloat16) on an H200.}
+\label{tab:backbone}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{lcccccccccc}\toprule
+Backbone & Params & ms & Sync\up & Lip-r\up & Dyn & Sharp$_f$ & Sharp$_m$ & FID\down & FD$_\text{DINO}$\down & ID\up\\\midrule
+\multicolumn{11}{l}{\emph{Step only}}\\
+U-Net & 6.6\,M & 3.6 & 0.722 & 0.76 & 0.61 & 0.51 & 0.38 & 28.8 & 3.09 & 0.973\\
+Transformer & 6.5\,M & 4.4 & 0.704 & 0.78 & 0.57 & 0.47 & 0.37 & 46.3 & 3.19 & 0.973\\\midrule
+\multicolumn{11}{l}{\emph{Full recipe}}\\
+U-Net & 6.6\,M & 3.6 & 0.788 & 0.81 & 0.80 & 0.99 & 0.96 & 9.5 & 0.60 & 0.985\\
+Transformer & 6.5\,M & 4.4 & 0.769 & 0.79 & 0.71 & 1.00 & 0.83 & 20.7 & 0.96 & 0.984\\
+\bottomrule\end{tabular}}\end{table}

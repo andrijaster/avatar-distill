@@ -183,6 +183,7 @@ Whisper-tiny encoder~\cite{whisper}; the last 40 frames ($-0.2$ to $+0.6$\,s, 38
 of the step model. The look-ahead matches the teacher, whose mouth leads the sound by about 100\,ms.
 
 \subsection{Step model and free-running L1 training}
+\label{sec:step}
 The step model is a U-Net~\cite{unet} over the latent grid ($90\times52\rightarrow45\times26\rightarrow23\times13$
 and back) with cross-attention to the audio tokens at the two coarse levels and self-attention at the coarsest
 (6.6\,M parameters). It receives the last 8 normalised latents (1.6\,s) and a character embedding and predicts the
@@ -191,6 +192,13 @@ predictions, with Gaussian noise on the history; we keep the checkpoint with the
 30\,s of held-out clips. A live session starts from the character's \emph{canonical latent}, the mean of the first
 latents of its clips (the teacher starts every clip from the same still image). We call the step model trained on
 stabilised frames (\cref{sec:stab}) \emph{S1}.
+
+The recipe does not depend on this backbone. A transformer with the same interface and size (6.5\,M parameters) can
+take its place: each latent is cut into $4\times4$ patches ($23\times13$ tokens), two temporal blocks attend over the
+8 history latents at every position, the result is merged into one token per position, and eight spatial blocks
+(width 192, 4 heads) with cross-attention to the audio tokens predict the change of the newest latent, which a
+linear layer and a light convolutional head map back to the grid. It is trained with the same loss and the same
+free-running schedule; \cref{tab:backbone} compares the two.
 
 \subsection{Head stabilisation}
 \label{sec:stab}
@@ -377,6 +385,17 @@ Woman and CGI, at 0.82--0.89 of the teacher's speed; on Anime the step into the 
 mouth moves at 0.80 of the teacher's speed.
 
 \input{tables/motion.tex}
+
+\paragraph{Step-model backbone.} \Cref{tab:backbone} replaces the U-Net by the transformer of \cref{sec:step}
+on the Man and leaves the rest of the recipe untouched: the mouth expert is initialised from the transformer and the
+reference decoder is fine-tuned on its rollouts with the same settings. Trained from scratch for the same 8\,h, the
+two step models reach almost the same free-running validation error (0.445 for the transformer, 0.449 for the U-Net).
+With the full recipe the transformer synchronises above the teacher (0.769 against 0.746), keeps the face as sharp
+as the teacher (1.00) and the identity (0.984 against 0.985); the U-Net keeps more detail in the mouth (Sharp$_m$
+0.96 against 0.83) and a lower FID (9.5 against 20.7) and is 0.8\,ms faster per step, so it remains our default.
+The mouth expert and the decoder needed no change to work with the transformer.
+
+\input{tables/backbone.tex}
 
 \paragraph{Interpolation of the head warps.}
 \label{sec:interp}

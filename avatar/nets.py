@@ -271,7 +271,86 @@ class Step(nn.Module):
         return hist[:, -1] + x * self.dscale
 
 
+class TBlock(nn.Module):
+    """Pre-norm transformer block: self-attention, cross-attention to the speech tokens (if ca), feed-forward."""
+
+    def __init__(self, d, heads=4, ca=0):
+        super().__init__()
+        self.n1, self.sa = nn.LayerNorm(d), nn.MultiheadAttention(d, heads, batch_first=True)
+        if ca:
+            self.n2, self.ca = nn.LayerNorm(d), nn.MultiheadAttention(d, heads, kdim=ca, vdim=ca, batch_first=True)
+        self.n3, self.ff = nn.LayerNorm(d), nn.Sequential(nn.Linear(d, 4 * d), nn.GELU(), nn.Linear(4 * d, d))
+        self.has_ca = bool(ca)
+
+    def forward(self, x, audio=None):
+        q = self.n1(x)
+        x = x + self.sa(q, q, q, need_weights=False)[0]
+        if self.has_ca:
+            x = x + self.ca(self.n2(x), audio, audio, need_weights=False)[0]
+        return x + self.ff(self.n3(x))
+
+
+class StepDiT(nn.Module):
+    """Transformer step model, same call as Step (regression only): history -> next latent.
+    Every history latent is cut into patch x patch tokens (90x52 -> 23x13 = 299 per latent). Two small blocks
+    attend over TIME (the HIST tokens of one place), the result is merged to one token per place, and `depth`
+    blocks attend over SPACE and to the speech tokens. A linear layer writes the tokens back to the latent grid and
+    a light convolutional head (which also sees the newest latent and its last change) gives the change."""
+
+    def __init__(self, dim=192, depth=8, heads=4, tdim=96, tdepth=2, patch=4, head=64, aud=192, noise_dim=0,
+                 n_chars=len(CHARS), feat_dim=384):
+        super().__init__()
+        self.feat_dim, self.noise_dim, self.patch = feat_dim, noise_dim, patch
+        self.anchor = self.flow = self.blink_in = False
+        self.gh, self.gw = -(-LH // patch), -(-LW // patch)
+        self.embed = nn.Conv2d(LC, tdim, patch, stride=patch)
+        self.tpos = nn.Parameter(torch.zeros(1, HIST, tdim))
+        self.tblocks = nn.ModuleList([TBlock(tdim, heads) for _ in range(tdepth)])
+        self.merge = nn.Linear(HIST * tdim, dim)
+        self.pos = nn.Parameter(torch.zeros(1, self.gh * self.gw, dim))
+        self.audio = AudioEnc(d_in=feat_dim, d=aud)
+        self.char = nn.Embedding(n_chars, dim)
+        if noise_dim:
+            self.noise = nn.Linear(noise_dim, dim)
+            nn.init.zeros_(self.noise.weight), nn.init.zeros_(self.noise.bias)
+        self.blocks = nn.ModuleList([TBlock(dim, heads, ca=aud) for _ in range(depth)])
+        self.norm = nn.LayerNorm(dim)
+        self.hc = head * 3 // 4
+        self.unpatch = nn.Linear(dim, patch * patch * self.hc)
+        self.hin = nn.Conv2d(self.hc + 2 * LC, head, 3, padding=1)
+        self.hres = Res(head)
+        self.out = nn.Sequential(gn(head), nn.SiLU(), nn.Conv2d(head, LC, 3, padding=1))
+        nn.init.zeros_(self.out[-1].weight), nn.init.zeros_(self.out[-1].bias)
+        nn.init.trunc_normal_(self.tpos, std=0.02), nn.init.trunc_normal_(self.pos, std=0.02)
+
+    def net(self, hist, feat, char, noise=None):
+        B, p, N = hist.shape[0], self.patch, self.gh * self.gw
+        a = self.audio(feat[..., :self.feat_dim])
+        x = F.pad(hist.flatten(0, 1), (0, self.gw * p - LW, 0, self.gh * p - LH), mode="replicate")
+        t = self.embed(x).flatten(2).view(B, HIST, -1, N).permute(0, 3, 1, 2).reshape(B * N, HIST, -1)
+        t = t + self.tpos.to(t.dtype)
+        for blk in self.tblocks:
+            t = blk(t)
+        x = self.merge(t.reshape(B, N, -1)) + self.pos.to(t.dtype) + self.char(char)[:, None]
+        if self.noise_dim:
+            if noise is None:
+                noise = torch.zeros(B, self.noise_dim, device=x.device, dtype=x.dtype)
+            x = x + self.noise(noise.to(x.dtype))[:, None]
+        for blk in self.blocks:
+            x = blk(x, a)
+        u = self.unpatch(self.norm(x)).view(B, self.gh, self.gw, p, p, self.hc)
+        u = u.permute(0, 5, 1, 3, 2, 4).reshape(B, self.hc, self.gh * p, self.gw * p)[:, :, :LH, :LW]
+        new = hist[:, -1]
+        u = self.hres(self.hin(torch.cat([u, new, new - hist[:, -2]], 1)))
+        return self.out(u)
+
+    def forward(self, hist, feat, char, noise=None):
+        return hist[:, -1] + self.net(hist, feat, char, noise)
+
+
 def make_step(cfg, noise_dim=0):
+    if cfg.get("arch") == "dit":
+        return StepDiT(aud=cfg["aud"], noise_dim=noise_dim, feat_dim=cfg.get("feat_dim", 384), **cfg["dit"])
     return Step(widths=tuple(cfg["step"]), aud=cfg["aud"], noise_dim=noise_dim, anchor=cfg.get("anchor", False),
                 flow=cfg.get("flow", False), flow_steps=cfg.get("flow_steps", 4), temp=cfg.get("temp", 1.0),
                 feat_dim=cfg.get("feat_dim", 384))

@@ -15,6 +15,7 @@ SyncNet & video / audio window, time & 5 frames (250 ms) / 450 ms, 3 h, batch 64
 Step model (S1) & widths, history, params & 96/144/192, 8 latents (1.6 s), 6.6 M\\
  & time, batch, lr & 6 h, 32, $3\cdot10^{-4}$ (1k warm-up, cosine to 5\,\%)\\
  & unroll, history noise, mouth weight & 4, 0.05, $\times4$; best of 30-s free-running validation (every 20 min)\\
+ & transformer variant & patch 4 ($23\times13$ tokens), 2 temporal + 8 spatial blocks, width 96 / 192, 4 heads, 6.5 M\\
 Stabilisation & ECC & Euclidean, half resolution, 40 it., $\epsilon=10^{-4}$, head-box mask, init.\ from previous frame\\
  & rejection, smoothing, warps & 60 px / 0.25 rad, Gaussian $\sigma=1.5$ frames, Lanczos (both directions)\\
 Mouth expert (M) & init, noise, unroll & from S1, 64-d AR(1) ($\rho=0.9$), 3 steps through the frozen decoder\\
@@ -52,7 +53,7 @@ detail head stabilisation, the automatic regions, one training step of the refer
 \item Latents $z^{(i)}_j=E(\tilde w^{(i)}_{j})$; per-channel statistics; canonical latent $\bar z_c$ = mean of first latents of $c$. \cm{latents}
 \item \kw{for} $c\in\mathcal{C}$ \kw{(in parallel)}:
   \begin{enumerate}[leftmargin=1.4em,itemsep=0pt,topsep=0pt,label=\alph*:]
-  \item \kw{S1.} Train $S_c$: history $h=z_{j-8:j}$ (+ $\mathcal{N}(0,0.05^2)$), unroll 4 own predictions
+  \item \kw{S1.} Train $S_c$ (U-Net, or a transformer of the same size): history $h=z_{j-8:j}$ (+ $\mathcal{N}(0,0.05^2)$), unroll 4 own predictions
         $\hat z_{j+k}=\hat z_{j+k-1}+S_c(h,f_{j+k},c)$, loss $\sum_k\lVert(\hat z_{j+k}-z_{j+k})\odot w\rVert_1$ (mouth rows $\times4$);
         keep the checkpoint with the lowest 30\,s free-running validation error. \cm{6 h}
   \item \kw{M.} $M_c\leftarrow S_c$ + AR(1) noise input; unroll 3 steps, decode with frozen $D^0$, loss: latent L1 + 0.5 pixel L1
