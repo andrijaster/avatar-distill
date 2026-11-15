@@ -216,7 +216,7 @@ def main():
         fr = av(pcm, CHARS.index(a.char))
         if a.track_from:
             from stab import TRACK, retrack
-            fr = retrack(fr, np.load(TRACK / f"{a.track_from}.npy"))
+            fr = retrack(fr, np.load((TRACK if NPH == 4 else DATA / f"track{FPS}") / f"{a.track_from}.npy"))
         write(a.out, [fr], a.wav)
         say(f"wrote {a.out}")
         return
@@ -242,7 +242,7 @@ def main():
                              capture_output=True, check=True).stdout
         teach = np.frombuffer(raw, np.uint8).reshape(-1, H, W, 3)
         out = RESULTS / f"{a.tag or 'render'}_{ch}_{v['language']}_{v['id'][:8]}.mp4"
-        write(out, [[label(f, "InfiniteTalk") for f in teach], [label(f, f"nas {a.tag}") for f in ours]], audio_path(v))
+        write(out, [[label(f, "InfiniteTalk") for f in teach], [label(f, f"ours {a.tag}") for f in ours]], audio_path(v))
         if NPH != 4:                                # our SyncNet was trained on 20 fps mouth windows (eval_paper.py)
             say(f"{out.name}: {len(ours)} kadrova na {FPS} fps, RTF {rtf:.3f} (torch, offline)")
             continue

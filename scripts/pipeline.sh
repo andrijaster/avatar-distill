@@ -1,8 +1,8 @@
 #!/bin/bash
 # The whole recipe, from teacher videos to a real-time avatar per character, one stage at a time or all at once.
 #
-#   scripts/pipeline.sh all                 # every stage in order on this machine (resumes; finished stages skipped)
-#   scripts/pipeline.sh <stage> [char]      # one stage (scripts/slurm_submit.sh submits them as a Slurm chain)
+#   scripts/pipeline.sh [-c settings.conf] all              # every stage in order on this machine (resumes; finished stages skipped)
+#   scripts/pipeline.sh [-c settings.conf] <stage> [char]   # one stage (scripts/slurm_submit.sh submits them as a Slurm chain)
 #
 # Stages (shared):   prep -> ae -> audio -> syncnet -> stab -> latents
 # Stages (per char): s1 -> w5 -> s1w -> mouth -> rec -> eval
@@ -23,11 +23,10 @@
 #   teacher frame in five dropped, which leaves a double step in every four frames and uneven motion).
 #   eval     all metrics on every validation clip (results/paper/<char>.json) + side-by-side renders
 #
-# Environment: AV_SRC (teacher data, see README), AV_WORK (default ./work), CHARS (comma list, default: all in the
-# manifest), REGIONS (hand-made regions.json; default: found automatically, regions.py), NGPU (default: all visible GPUs), SMOKE=1 for a
-# minutes-long run of every stage, PY (python), AV_CACHE (weights from scripts/fetch_weights.sh, default $AV_WORK/cache).
+# Settings: configs/default.conf lists every one (data, variant, hours, machine). Pass your own file with -c, or set
+# single variables in the environment (the environment wins). BACKBONE=dit trains a transformer step model.
 set -euo pipefail
-HERE=$(cd "$(dirname "$0")/.." && pwd)
+source "$(dirname "$0")/common.sh"
 CODE=$HERE/avatar
 WORK=$(realpath -m ${AV_WORK:-$HERE/work})
 export AV_SRC=$(realpath -m ${AV_SRC:?set AV_SRC to the teacher data folder})
@@ -40,7 +39,6 @@ if [ -z "${CHARS:-}" ]; then
   CHARS=$(python3 -c "import json,sys; print(','.join(sorted({json.loads(l)['character'] for l in open(sys.argv[1])})))" \
           "$AV_SRC/data/manifest.jsonl")
 fi
-FPS25=${FPS25:-1}
 H_AE=${H_AE:-6}; H_GAN=${H_GAN:-4}; H_SYNC=${H_SYNC:-3}; H_S1=${H_S1:-6}; M_GPU_HOURS=${M_GPU_HOURS:-12}
 H_AE5=${H_AE5:-2.5}; H_S1W=${H_S1W:-3}
 if [ "$FPS25" = 1 ]; then H_REC=${H_REC:-3}; else H_REC=${H_REC:-4}; fi
@@ -69,10 +67,8 @@ in_stab() { env AV_ROOT=$STAB AV_CHARS=$CHARS STAB_SRC=$BASE "$@"; }
 in_char() { local c=$1; shift; env AV_ROOT=$WORK/char_$c AV_CHARS=$c STAB_SRC=$BASE "$@"; }
 # the root the final model of a character is trained in, and its environment (25 fps: 5 frames per latent, window encoder,
 # the mouth expert also draws the eyes)
-croot() { if [ "$FPS25" = 1 ]; then echo $WORK/w5_$1; else echo $WORK/char_$1; fi; }
-in_fin() { local c=$1; shift
-  if [ "$FPS25" = 1 ]; then env AV_ROOT=$WORK/w5_$c AV_CHARS=$c STAB_SRC=$BASE AV_NPH=5 AV_ENC_WIN=5 AV_HYB_EYES=1 "$@"
-  else in_char $c "$@"; fi; }
+croot() { final_root $WORK $1; }
+in_fin() { local c=$1; shift; env AV_ROOT=$(croot $c) AV_CHARS=$c STAB_SRC=$BASE $(final_env) "$@"; }
 
 stage_prep() {
   mkdir -p $BASE
@@ -156,7 +152,7 @@ each_parallel() {
 
 case "${1:-all}" in
   all)
-    say "chars $CHARS, $NGPU GPU, work $WORK"
+    say "chars $CHARS, $NGPU GPU, work $WORK, settings $CONFIG (FPS25=$FPS25, BACKBONE=$BACKBONE)"
     stage_prep; stage_ae; stage_audio; stage_syncnet; stage_stab; stage_latents
     each_parallel s1
     each_parallel w5

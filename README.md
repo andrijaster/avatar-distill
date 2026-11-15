@@ -90,42 +90,61 @@ scripts/fetch_weights.sh                 # Whisper-tiny, DINOv3 ViT-S/B (timm), 
 
 ## Train everything
 
-On one machine (all visible GPUs; stages resume and finished stages are skipped):
+All settings live in one file, [`configs/default.conf`](configs/default.conf): where the data is, which variant to
+train, how long each stage runs. Copy it, edit it, and pass it with `-c`:
 
 ```
-AV_SRC=/path/to/teacher scripts/pipeline.sh all
+cp configs/default.conf configs/mine.conf        # set AV_SRC=/path/to/teacher, CHARS, hours ...
+scripts/pipeline.sh -c configs/mine.conf all     # one machine, all visible GPUs
 ```
+
+Stages resume and finished stages are skipped, so the same command continues an interrupted run. Any setting can
+also be given for one run in the environment, which wins over the file:
+
+```
+AV_SRC=/path/to/teacher scripts/pipeline.sh all                      # defaults for everything else
+AV_SRC=/path/to/teacher SMOKE=1 scripts/pipeline.sh all              # every stage for a few minutes (test)
+```
+
+| setting | values | meaning |
+|---|---|---|
+| `AV_SRC`, `AV_WORK` | paths | teacher renders (required); everything the recipe writes (default `./work`) |
+| `CHARS` | `man,anime` | characters to train (default: all in the manifest) |
+| `FPS25` | `1` / `0` | window encoder at the teacher's 25 fps (default) / the earlier 20 fps keyframe variant |
+| `BACKBONE` | `unet` / `dit` | step model: U-Net (default) or a transformer of the same size ([`configs/dit.conf`](configs/dit.conf)) |
+| `H_AE`, `H_SYNC`, `H_S1`, `H_AE5`, `H_S1W`, `M_GPU_HOURS`, `H_REC` | hours | training time per stage |
+| `NGPU`, `SMOKE`, `REGIONS`, `AV_CACHE` | | machine, test run, hand-made regions, weights folder |
 
 On a Slurm cluster (one job per stage, per-character chains in parallel; `CONTAINER=` for pyxis/enroot):
 
 ```
-AV_SRC=/path/to/teacher [CHARS=man,anime] [CONTAINER=img.sqsh MOUNTS=/data:/data] scripts/slurm_submit.sh
+[CONTAINER=img.sqsh MOUNTS=/data:/data] scripts/slurm_submit.sh -c configs/mine.conf
 ```
 
-One stage by hand: `scripts/pipeline.sh <prep|ae|audio|syncnet|stab|latents>` or
-`scripts/pipeline.sh <s1|w5|s1w|mouth|rec|eval> <character>`. `SMOKE=1` runs every stage for a few minutes (test).
+One stage by hand: `scripts/pipeline.sh [-c file] <prep|ae|audio|syncnet|stab|latents>` or
+`scripts/pipeline.sh [-c file] <s1|w5|s1w|mouth|rec|eval> <character>`.
 
-Budgets (one H200): autoencoder 6 h, SyncNet 3 h; per character L1 6 h, window autoencoder 2.5 h, L1 on the window
-latents 3 h, mouth expert 12 GPU-h, decoder 3 h (`H_AE`, `H_SYNC`, `H_S1`, `H_AE5`, `H_S1W`, `M_GPU_HOURS`, `H_REC`).
+Default budgets (one H200): autoencoder 6 h, SyncNet 3 h; per character L1 6 h, window autoencoder 2.5 h, L1 on the
+window latents 3 h, mouth expert 12 GPU-h, decoder 3 h.
 Results: `work/w5_<c>/results/` (side-by-side renders, `paper/<c>.json`) and `work/results.md`; `work/char_<c>/`
 holds the 20 fps keyframe stage the window stage starts from.
 
 ## Use a trained avatar
 
 ```
-cd avatar
-R=../work/w5_<c>
-AV_ROOT=$R AV_CHARS=<c> AV_NPH=5 AV_ENC_WIN=5 AV_HYB_EYES=1 python render.py \
-  --step "$R/models/step.pt+$R/models/step3_M_last.pt|$R/models/dec_REC.pt" \
-  --wav speech_16k.wav --char <c> --out out.mp4 --track-from <any clip id of the character>
+scripts/talk.sh [-c configs/mine.conf] <character> speech_16k.wav out.mp4
 ```
 
-`export_onnx.py` exports the step model, the mouth expert, the decoder and the audio encoder for a TensorRT runtime.
+The wav must be 16 kHz mono. The head motion of one of the character's clips is looped under the generated video
+(a clip id as the fourth argument picks which). `avatar/export_onnx.py` exports the step model, the mouth expert,
+the decoder and the audio encoder for a TensorRT runtime.
 
 ## Layout
 
 | file | what |
 |---|---|
+| `configs/default.conf` | every setting of the recipe; `dit.conf`, `keyframe20.conf` are variants |
+| `scripts/pipeline.sh`, `slurm_submit.sh`, `talk.sh` | train (one machine / Slurm), speak a wav with a trained avatar |
 | `avatar/prep.py` | re-encode, split, motion maps |
 | `avatar/regions.py` | automatic eye / mouth / head boxes |
 | `avatar/ae.py`, `latents.py` | autoencoder (keyframe or 5-frame window encoder; 4 or 5 frames per latent), latents |

@@ -1,10 +1,11 @@
 #!/bin/bash
 # Submit the whole recipe as a chain of Slurm jobs (each job = one stage of scripts/pipeline.sh, afterok dependencies).
-#   AV_SRC=... [AV_WORK=...] [CHARS=a,b] [CONTAINER=image.sqsh MOUNTS=a:a,b:b] [PARTITION=..] scripts/slurm_submit.sh
+#   [CONTAINER=image.sqsh MOUNTS=a:a,b:b] [PARTITION=..] scripts/slurm_submit.sh [-c settings.conf]
 # Per-character chains run in parallel; the mouth expert gets NGPU_M GPUs. Same environment knobs as pipeline.sh.
 set -euo pipefail
-HERE=$(cd "$(dirname "$0")/.." && pwd)
-: "${AV_SRC:?set AV_SRC}"
+source "$(dirname "$0")/common.sh"
+: "${AV_SRC:?set AV_SRC (in the settings file or the environment)}"
+export AV_SRC=$(realpath -m $AV_SRC)
 WORK=$(realpath -m ${AV_WORK:-$HERE/work}); mkdir -p $WORK/slurm
 NGPU_M=${NGPU_M:-3}
 if [ -z "${CHARS:-}" ]; then
@@ -20,7 +21,7 @@ job() {
   local gres=""; [ "$g" -gt 0 ] && gres="--gres=gpu:$g"
   sbatch --parsable $PART $gres --cpus-per-task=$c --mem=$((c * 6))G --time=$((${h%.*} + 2)):00:00 \
     --job-name=avd-$name ${dep:+--dependency=afterok:$dep} --output=$WORK/slurm/%x-%j.out \
-    --export=ALL,AV_SRC=$AV_SRC,AV_WORK=$WORK,CHARS=${CHARS//,/:},NGPU=$g \
+    --export=ALL,AV_SRC=$AV_SRC,AV_WORK=$WORK,CONFIG=$CONFIG,CHARS=${CHARS//,/:},NGPU=$g \
     --wrap="export CHARS=\${CHARS//:/,}; $pre bash $HERE/scripts/pipeline.sh $*"
 }
 jp=$(job prep 0 32 4 "" prep)
