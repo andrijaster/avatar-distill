@@ -139,6 +139,31 @@ The wav must be 16 kHz mono. The head motion of one of the character's clips is 
 (a clip id as the fourth argument picks which). `avatar/export_onnx.py` exports the step model, the mouth expert,
 the decoder and the audio encoder for a TensorRT runtime.
 
+## Pretrained avatars
+
+The four characters of the paper, trained with the full recipe at 25 fps, are published as files of the release
+[`weights-v1`](https://github.com/andrijaster/avatar-distill/releases/tag/weights-v1), about 50 MB each:
+
+| character | file | name for `talk.sh` |
+|---|---|---|
+| Man | `avatar_covek.tar.gz` | `covek` |
+| Woman | `avatar_zena.tar.gz` | `zena` |
+| CGI | `avatar_cgi.tar.gz` | `cgi` |
+| Anime | `avatar_anime.tar.gz` | `anime` |
+
+Each archive unpacks into `work/w5_<name>/` and holds what inference needs: the step model, the mouth expert, the
+reference decoder (with the character's still image), the latent statistics, the region boxes and one head track.
+
+```
+scripts/fetch_weights.sh                                             # Whisper-tiny for the audio features
+gh release download weights-v1 -R andrijaster/avatar-distill -p 'avatar_covek.tar.gz'
+tar xzf avatar_covek.tar.gz                                          # -> work/w5_covek/
+scripts/talk.sh covek speech_16k.wav out.mp4
+```
+
+The weights have their own licence: they are free for non-commercial use (CC BY-NC 4.0), and any commercial use
+needs the prior written consent of Factory Group. See [`LICENSE-WEIGHTS.md`](LICENSE-WEIGHTS.md).
+
 ## Layout
 
 | file | what |
@@ -159,3 +184,9 @@ the decoder and the audio encoder for a TensorRT runtime.
 | `avatar/render.py` | inference (hybrid: L1 history, expert mouth), side-by-side renders |
 | `avatar/eval_paper.py` | all metrics of the paper |
 | `scripts/` | pipeline, Slurm chain, weights, result tables |
+
+## Licence
+
+The trained avatars (release files and anything derived from them) are covered by
+[`LICENSE-WEIGHTS.md`](LICENSE-WEIGHTS.md): non-commercial use under CC BY-NC 4.0; commercial use only with the
+prior written consent of Factory Group.
