@@ -162,7 +162,8 @@ scripts/talk.sh covek speech_16k.wav out.mp4
 ```
 
 The weights have their own licence: they are free for non-commercial use (CC BY-NC 4.0), and any commercial use
-needs the prior written consent of Factory Group. See [`LICENSE-WEIGHTS.md`](LICENSE-WEIGHTS.md).
+needs the prior written consent of Factory Group (andrija.petrovic@factoryww.com). See
+[`LICENSE-WEIGHTS.md`](LICENSE-WEIGHTS.md).
 
 ## Layout
 
@@ -187,6 +188,11 @@ needs the prior written consent of Factory Group. See [`LICENSE-WEIGHTS.md`](LIC
 
 ## Licence
 
-The trained avatars (release files and anything derived from them) are covered by
-[`LICENSE-WEIGHTS.md`](LICENSE-WEIGHTS.md): non-commercial use under CC BY-NC 4.0; commercial use only with the
-prior written consent of Factory Group.
+Everything here is for non-commercial use only.
+
+- Code: [PolyForm Noncommercial License 1.0.0](LICENSE) (research, teaching, evaluation, personal use).
+- Trained avatars (release files and anything derived from them): [`LICENSE-WEIGHTS.md`](LICENSE-WEIGHTS.md),
+  CC BY-NC 4.0.
+
+Any commercial use of the code or of the avatars needs the prior written consent of Factory Group. For a commercial
+licence, contact Andrija Petrović, andrija.petrovic@factoryww.com.

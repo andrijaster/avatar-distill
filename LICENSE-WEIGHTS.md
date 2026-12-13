@@ -6,7 +6,7 @@ granted below.
 This licence covers the trained avatar models published with this repository (the release files `avatar_covek`,
 `avatar_zena`, `avatar_cgi`, `avatar_anime` and any later ones): the checkpoints of the step model, the mouth expert
 and the reference decoder, the latent statistics, the region boxes and the head tracks. Together they are called
-"the Weights" here. It does not cover the source code of the repository.
+"the Weights" here. The source code of the repository is covered by `LICENSE` (PolyForm Noncommercial 1.0.0).
 
 ## 1. Non-commercial use
 
@@ -30,9 +30,8 @@ of Factory Group. Commercial use includes, among other things,
 - using it in advertising, marketing or customer communication, and
 - using it inside a company for its business operations.
 
-Factory Group licenses the avatars for such use on request. Write to the corresponding author of the paper,
-Andrija Petrović (<andrija.petrovic@fon.bg.ac.rs>), or to Factory Group at the address above, before any commercial
-use.
+Factory Group licenses the avatars for such use on request. Before any commercial use, contact Factory Group:
+Andrija Petrović, <andrija.petrovic@factoryww.com>.
 
 ## 3. Acceptable use
 
